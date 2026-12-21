@@ -16,9 +16,15 @@ function brandSvg() {
 // 로그인 화면·첫 회사 만들기·비밀번호 재설정 화면 공통 약관/안내 링크 (새 탭)
 function authFoot() {
   return el('nav', { class: 'auth-foot', 'aria-label': '약관 및 안내' },
-    el('a', { href: 'https://gongmu-on.co.kr/terms.html', target: '_blank', rel: 'noopener' }, '이용약관'),
-    el('a', { href: 'https://gongmu-on.co.kr/privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침'),
-    el('a', { href: 'https://gongmu-on.co.kr/guide.html', target: '_blank', rel: 'noopener' }, '이용안내'));
+    el('div', { class: 'auth-foot-links' },
+      el('a', { href: 'https://gongmu-on.co.kr/terms.html', target: '_blank', rel: 'noopener' }, '이용약관'),
+      el('a', { href: 'https://gongmu-on.co.kr/privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침'),
+      el('a', { href: 'https://gongmu-on.co.kr/guide.html', target: '_blank', rel: 'noopener' }, '이용안내')),
+    el('div', { class: 'auth-contact' },
+      el('span', null, '공무온 문의'),
+      el('a', { href: 'mailto:gongmuo@naver.com' }, 'gongmuo@naver.com'),
+      el('span', null, '·'),
+      el('a', { href: 'tel:+821082955727' }, '010-8295-5727')));
 }
 
 export function renderAuth(onSignedIn, initialMsg, initialKind) {

@@ -279,9 +279,17 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--or);box-
 #modal{background:rgba(11,18,32,.45);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .mbox{border-radius:20px}
 /* 로그인 화면 · 약관 링크 */
-.auth-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;font-size:13px;font-weight:700}
-.auth-foot a{color:var(--sub);text-decoration:none}
-.auth-foot a:hover{color:var(--or2);text-decoration:underline;text-underline-offset:2px}
+.auth-foot{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:700}
+.auth-foot-links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px}
+.auth-foot-links a{color:var(--sub);text-decoration:none}
+.auth-foot-links a:hover{color:var(--or2);text-decoration:underline;text-underline-offset:2px}
+.auth-contact{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 8px;font-size:12.5px;font-weight:600;color:var(--sub)}
+.auth-contact a{color:var(--ort);text-decoration:none;font-weight:700}
+.auth-contact a:hover{text-decoration:underline;text-underline-offset:2px}
+.foot-contact{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0;font-size:12.5px;color:var(--sub)}
+.foot-contact b{font-weight:700;color:var(--ink)}
+.foot-contact a{color:var(--ort);text-decoration:none;font-weight:700}
+.foot-contact a:hover{text-decoration:underline;text-underline-offset:2px}
 .auth-forgot{align-self:flex-end;border:0;background:none;color:var(--ort);font-size:13.5px;font-weight:700;padding:4px 2px;min-height:32px;text-decoration:underline;text-underline-offset:2px}
 .auth-forgot:hover{color:var(--or2)}
 .auth-reset{display:flex;flex-direction:column;gap:12px;border:1px solid var(--tint2);background:var(--warm);border-radius:14px;padding:14px 14px 12px}
