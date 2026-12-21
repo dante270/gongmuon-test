@@ -40,6 +40,15 @@ export const fg = n => { const r = Math.round((Number(n) || 0) * 100) / 100; ret
 export const unc = v => Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')) || 0;
 export const monthEnd = m => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm, 0).getDate(); };
 export const nextMonth = m => { const [y, mm] = m.split('-').map(Number); return mm === 12 ? (y + 1) + '-01' : y + '-' + pad(mm + 1); };
+export const prevMonth = m => { const [y, mm] = m.split('-').map(Number); return mm === 1 ? (y - 1) + '-12' : y + '-' + pad(mm - 1); };
+export const mfull = m => m.slice(0, 4) + '년 ' + Number(m.slice(5)) + '월';
+// 일요일 제외 작업일 수 (a~b 포함)·월 전체 작업일 수 — 대표 요약의 월말 환산에만 사용
+export function workDays(a, b) {
+  if (!a || !b || b < a) return 0;
+  let n = 0; const d = pd(a), e = pd(b);
+  while (d <= e) { if (d.getDay() !== 0) n++; d.setDate(d.getDate() + 1); }
+  return n;
+}
 export const mlabel = m => Number(m.slice(5)) + '월';
 export function fmtTime(iso) { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '.' + (d.getMonth() + 1) + '.' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
 export function nowStamp() { const d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }

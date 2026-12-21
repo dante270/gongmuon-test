@@ -3,18 +3,25 @@ import { S, emptyData } from './state.js';
 import { sb } from './client.js';
 import { loadAll, fetchMemberships, fetchCompany } from './data.js';
 import { el, $, flash, today } from './util.js';
-import { isHQ, mySites, pendingLogCount, gongmuBadgeCount, roleLabel } from './derive.js';
+import { isHQ, isExec, mySites, pendingLogCount, gongmuBadgeCount, roleLabel } from './derive.js';
 import { PLAN_LABEL } from './config.js';
-import { renderAuth, renderOnboarding, hideAuth } from './views/auth.js';
+import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js';
 import { viewCheck } from './views/check.js';
+import { viewCeo } from './views/ceo.js';
 import { viewInput } from './views/input.js';
 import { viewLabor } from './views/labor.js';
 import { viewGongmu } from './views/gongmu.js';
 import { viewReport } from './views/report.js';
 import { viewMasters } from './views/masters.js';
 
-const ALL_TABS = ['check', 'input', 'labor', 'gongmu', 'report', 'masters'];
-export const allowedTab = t => ALL_TABS.includes(t) && (isHQ() || t !== 'report');
+const ALL_TABS = ['ceo', 'check', 'input', 'labor', 'gongmu', 'report', 'masters'];
+// 대표(exec · 보기 전용)는 '대표 요약'만, 본사(hq)는 모든 탭(대표 요약 미리보기 포함), 소장은 신고 자료 제외
+export const allowedTab = t => {
+  if (!ALL_TABS.includes(t)) return false;
+  if (isExec()) return t === 'ceo';
+  if (t === 'ceo') return isHQ();
+  return isHQ() || t !== 'report';
+};
 
 const isTyping = () => {
   const a = document.activeElement;
@@ -28,11 +35,16 @@ function syncHeader() {
   $('hd-company').textContent = S.company.name;
   $('hd-plan').textContent = (PLAN_LABEL[S.company.plan] || S.company.plan) + ' · 현장 ' + S.data.sites.length + '/' + S.company.max_sites;
   $('hd-user').textContent = (S.membership.name || '사용자') + ' · ' + roleLabel();
+  let visTabs = 0;
   for (const b of document.querySelectorAll('nav.tabs button')) {
     const t = b.dataset.tab;
     b.hidden = !allowedTab(t);
+    if (!b.hidden) visTabs++;
     b.setAttribute('aria-selected', String(t === S.tab));
   }
+  // 탭이 하나(대표 보기 전용)면 탭 바를 숨긴다
+  const navEl = document.querySelector('nav.tabs');
+  if (navEl) navEl.hidden = visTabs <= 1;
   updateRealtimeChip();
 }
 
@@ -45,11 +57,11 @@ function updateRealtimeChip() {
 }
 
 function updateBadges() {
+  const pb = $('pendBadge'), gb = $('gmBadge');
+  if (isExec()) { pb.hidden = true; gb.hidden = true; return; }
   const p = pendingLogCount();
-  const pb = $('pendBadge');
   pb.hidden = p === 0; pb.textContent = p;
   const g = gongmuBadgeCount();
-  const gb = $('gmBadge');
   gb.hidden = g === 0; gb.textContent = g;
 }
 
@@ -57,11 +69,11 @@ function updateBadges() {
 
 export function render() {
   if (!S.membership || !S.company) return;
-  if (!allowedTab(S.tab)) S.tab = 'check';
+  if (!allowedTab(S.tab)) S.tab = isExec() ? 'ceo' : 'check';
   syncHeader();
   const v = $('view');
   v.replaceChildren();
-  const fn = { check: viewCheck, input: viewInput, labor: viewLabor, gongmu: viewGongmu, report: viewReport, masters: viewMasters }[S.tab] || viewCheck;
+  const fn = { ceo: viewCeo, check: viewCheck, input: viewInput, labor: viewLabor, gongmu: viewGongmu, report: viewReport, masters: viewMasters }[S.tab] || (isExec() ? viewCeo : viewCheck);
   try {
     const node = fn();
     if (node) v.append(node);
@@ -161,6 +173,19 @@ function showAuth(message, kind) {
   renderAuth(enterApp, message, kind);
 }
 
+// 비밀번호 재설정 링크(#...type=recovery)로 들어온 경우 — 새 비밀번호 설정 화면
+const INIT_RECOVERY = /(^|[#&])type=recovery(&|$)/.test(location.hash);
+let recoveryPending = INIT_RECOVERY;
+function showRecovery(session) {
+  $('boot').hidden = true;
+  $('app-root').hidden = true;
+  renderRecovery(session, async sess => {
+    recoveryPending = false;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* */ }
+    if (sess) await enterApp(sess); else showAuth();
+  });
+}
+
 export async function enterApp(session) {
   S.session = session;
   S.user = session.user;
@@ -178,8 +203,8 @@ export async function enterApp(session) {
     if (!S.company) throw new Error('소속 회사 정보를 불러오지 못했습니다.');
     await loadAll();
     $('app-root').hidden = false;
-    S.tab = allowedTab(S.tab) ? S.tab : 'check';
-    ensureInputSite();
+    S.tab = allowedTab(S.tab) ? S.tab : (isExec() ? 'ceo' : 'check');
+    if (!isExec()) ensureInputSite();
     render();
     startRealtime();
   } catch (e) {
@@ -196,7 +221,7 @@ export async function doLogout() {
   S.session = null; S.user = null; S.membership = null; S.company = null; S.ready = false;
   S.data = emptyData();
   S.signed = new Map();
-  S.tab = 'check'; S.memo = {}; S.csite = '';
+  S.tab = 'check'; S.memo = {}; S.csite = ''; S.ceoM = '';
   S.input = { site: '', date: today(), draft: null, dirty: false, showW: false, showE: false };
   S.labor = { month: today().slice(0, 7), site: '' };
   S.gongmu = { site: '' };
@@ -217,13 +242,15 @@ export async function boot() {
   document.addEventListener('focusout', () => setTimeout(() => {
     if (S.pendingRefresh && !isTyping() && S.membership) { S.pendingRefresh = false; requestReload(50); }
   }, 0));
-  // 세션 만료·다른 탭 로그아웃 등
-  sb.auth.onAuthStateChange((event) => {
+  // 세션 만료·다른 탭 로그아웃·비밀번호 재설정 링크 등
+  sb.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_OUT' && S.membership) { stopRealtime(); }
+    if (event === 'PASSWORD_RECOVERY') { recoveryPending = true; showRecovery(session); }
   });
   try {
     const { data } = await sb.auth.getSession();
     $('boot').hidden = true;
+    if (recoveryPending) { showRecovery(data && data.session); return; }
     if (data && data.session) await enterApp(data.session);
     else showAuth();
   } catch (e) {

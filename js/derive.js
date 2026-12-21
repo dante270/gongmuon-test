@@ -1,20 +1,21 @@
 // 파생 값 · 계산 헬퍼 (전부 RLS로 내려온 S.data 기준)
 import { S } from './state.js';
-import { sortBy, today, dayDiff, dshort } from './util.js';
+import { sortBy, today, dayDiff, dshort, monthEnd, prevMonth, workDays } from './util.js';
 import { safeDocsFor, WBS_TPL } from './config.js';
 
 export const isHQ = () => !!(S.membership && S.membership.role === 'hq');
-export const roleLabel = () => (isHQ() ? '본사' : '현장소장');
+export const isExec = () => !!(S.membership && S.membership.role === 'exec');   // 대표 · 보기 전용(읽기만)
+export const roleLabel = () => (isHQ() ? '본사' : isExec() ? '대표' : '현장소장');
 export const myName = () => (S.membership ? S.membership.name : '');
-export const who = () => (isHQ() ? '본사' : (myName() || '현장') + ' 소장');
+export const who = () => (isHQ() ? '본사' : isExec() ? '대표' : (myName() || '현장') + ' 소장');
 
 export const allSites = () => sortBy(S.data.sites, s => s.created_at || '');
 export const mySiteIds = () => {
-  if (isHQ()) return new Set(S.data.sites.map(s => s.id));
+  if (isHQ() || isExec()) return new Set(S.data.sites.map(s => s.id));
   const ids = new Set(S.data.siteManagers.filter(sm => sm.member_id === S.membership.id).map(sm => sm.site_id));
   return ids;
 };
-export const mySites = () => (isHQ() ? allSites() : allSites().filter(s => mySiteIds().has(s.id)));
+export const mySites = () => (isHQ() || isExec() ? allSites() : allSites().filter(s => mySiteIds().has(s.id)));
 
 export const siteById = id => S.data.sites.find(s => s.id === id) || null;
 export const siteName = id => (siteById(id) || {}).name || '(현장)';
@@ -196,3 +197,22 @@ export function siteCardData(sid, s) {
 
 export const siteWho = sid => { const ms = managersOfSite(sid); return ms.length ? ms.map(x => x.member.name + ' 소장').join(', ') : '소장 미지정'; };
 export const siteWhoPh = sid => managersOfSite(sid).map(x => x.member.phone).filter(Boolean).join(', ');
+
+/* ===================== 대표 요약용 월별 투입비 (2026-12-21 3단계) =====================
+   투입비 = 노무비 + 장비비(일대) + 현장 경비(반려 제외) — costOf 기준.
+   · 지난달까지: 실적 · 이번 달: 1~오늘 실적(월말 환산 = 실적 ÷ 지난 작업일 × 이 달 작업일)
+   · 익월: 직전 3개월(이번 달은 월말 환산) 중 기록 있는 달의 월평균 */
+export function monthVal(mm, pred) {
+  const t = today(), cm = t.slice(0, 7);
+  const f = pred || (() => true);
+  const a = costOf(l => String(l.log_date || '').startsWith(mm) && f(l)).tot;
+  if (mm < cm) return a;
+  if (mm > cm) return null;
+  const e = workDays(mm + '-01', t), all = workDays(mm + '-01', mm + '-' + monthEnd(mm));
+  return e ? a / e * all : a;
+}
+export function forecastM(mm, pred) {
+  const v = []; let k = prevMonth(mm);
+  for (let i = 0; i < 3; i++, k = prevMonth(k)) { const x = monthVal(k, pred); if (x) v.push(x); }
+  return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0;
+}

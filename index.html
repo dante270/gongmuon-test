@@ -3,9 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="darkreader-lock">
+<meta name="theme-color" content="#F2F4F7">
 <title>공무온 · 건설 현장 출역·노무비 관리 (SaaS)</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='22' fill='%231F2A37'/%3E%3Crect x='10' y='30' width='76' height='38' rx='19' fill='%23F26A21'/%3E%3Ccircle cx='64' cy='49' r='14' fill='%23fff'/%3E%3Cpath d='M57.5 49.5l4.5 4.5 8.5-9.5' fill='none' stroke='%23F26A21' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='22' fill='%230B1220'/%3E%3Crect x='10' y='30' width='76' height='38' rx='19' fill='%232E5BFF'/%3E%3Ccircle cx='64' cy='49' r='14' fill='%23fff'/%3E%3Cpath d='M57.5 49.5l4.5 4.5 8.5-9.5' fill='none' stroke='%232E5BFF' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="css/app.css">
 <script src="vendor/supabase.js"></script>
 </head>
@@ -20,7 +25,7 @@
   <header>
     <div class="top">
       <span class="brand" aria-label="공무온">
-        <svg width="44" height="24" viewBox="0 22 96 52" aria-hidden="true"><rect x="4" y="26" width="88" height="44" rx="22" fill="#F26A21"/><circle cx="70" cy="48" r="16" fill="#fff"/><path d="M62.5 48.5l5 5 9.5-10.5" fill="none" stroke="#F26A21" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg width="40" height="22" viewBox="0 22 96 52" aria-hidden="true"><rect x="4" y="26" width="88" height="44" rx="22" fill="#2E5BFF"/><circle cx="70" cy="48" r="16" fill="#fff"/><path d="M62.5 48.5l5 5 9.5-10.5" fill="none" stroke="#2E5BFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         공무온 <small>SaaS</small>
       </span>
       <div class="rolebox">
@@ -33,12 +38,13 @@
       </div>
     </div>
     <nav class="tabs" role="tablist" aria-label="메뉴">
-      <button type="button" role="tab" data-tab="check" aria-selected="true">확인<span class="badge" id="pendBadge" hidden>0</span></button>
-      <button type="button" role="tab" data-tab="input" aria-selected="false">출역·작업일보</button>
-      <button type="button" role="tab" data-tab="labor" aria-selected="false">노무비·장비 집계</button>
-      <button type="button" role="tab" data-tab="gongmu" aria-selected="false">공무·정산<span class="badge" id="gmBadge" hidden>0</span></button>
-      <button type="button" role="tab" data-tab="report" aria-selected="false">신고 자료</button>
-      <button type="button" role="tab" data-tab="masters" aria-selected="false">명부·현장 관리</button>
+      <button type="button" role="tab" data-tab="ceo" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z M12 14.7a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4z"/></svg><span class="tl">대표 요약</span><span class="ts">대표</span></button>
+      <button type="button" role="tab" data-tab="check" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span class="tl">확인</span><span class="ts">확인</span><span class="badge" id="pendBadge" hidden>0</span></button>
+      <button type="button" role="tab" data-tab="input" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z M9 12h6 M9 16h6"/></svg><span class="tl">출역·작업일보</span><span class="ts">출역</span></button>
+      <button type="button" role="tab" data-tab="labor" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11 M12 20V5 M19 20v-7"/></svg><span class="tl">노무비·장비 집계</span><span class="ts">집계</span></button>
+      <button type="button" role="tab" data-tab="gongmu" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4z M9 7V4h6v3"/></svg><span class="tl">공무·정산</span><span class="ts">공무</span><span class="badge" id="gmBadge" hidden>0</span></button>
+      <button type="button" role="tab" data-tab="report" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11 M7 10l5 5 5-5 M5 20h14"/></svg><span class="tl">신고 자료</span><span class="ts">신고</span></button>
+      <button type="button" role="tab" data-tab="masters" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6 M16 4.5a3.5 3.5 0 0 1 0 6.5 M18 14.5c1.8.8 3 2.7 3 5.5"/></svg><span class="tl">명부·현장 관리</span><span class="ts">명부</span></button>
     </nav>
   </header>
   <main>
@@ -49,10 +55,15 @@
     <div class="foot-in">
       <div class="foot-top">
         <span class="foot-brand">
-          <svg width="28" height="28" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#1F2A37"/><rect x="10" y="30" width="76" height="38" rx="19" fill="#F26A21"/><circle cx="64" cy="49" r="14" fill="#fff"/><path d="M57.5 49.5l4.5 4.5 8.5-9.5" fill="none" stroke="#F26A21" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg width="28" height="28" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#0B1220"/><rect x="10" y="30" width="76" height="38" rx="19" fill="#2E5BFF"/><circle cx="64" cy="49" r="14" fill="#fff"/><path d="M57.5 49.5l4.5 4.5 8.5-9.5" fill="none" stroke="#2E5BFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>공무온 <small>GONGMUON</small></span>
         </span>
-        <span class="foot-copy">비공개 업무용 SaaS (2단계 · Supabase Auth · DB · Storage)</span>
+        <nav class="foot-links" aria-label="약관 및 안내">
+          <a href="https://gongmu-on.co.kr/terms.html" target="_blank" rel="noopener">이용약관</a>
+          <a href="https://gongmu-on.co.kr/privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>
+          <a href="https://gongmu-on.co.kr/guide.html" target="_blank" rel="noopener">이용안내</a>
+        </nav>
+        <span class="foot-copy">비공개 업무용 SaaS (Supabase Auth · DB · Storage)</span>
       </div>
       <p class="foot-disclaim">본 서비스는 노무·세무·법률 자문을 대체하지 않으며, 실제 신고·판단은 노무사·세무사 등 전문가의 확인이 필요합니다.</p>
       <div class="foot-biz">

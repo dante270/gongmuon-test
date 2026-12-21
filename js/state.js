@@ -24,6 +24,7 @@ export const S = {
   tab: 'check',
   // 화면별 입력 상태
   csite: '',                                                    // 확인 탭 현장 필터
+  ceoM: '',                                                     // 대표 요약 · 월별 투입비 검색월
   input: { site: '', date: today(), draft: null, dirty: false, showW: false, showE: false },
   labor: { month: today().slice(0, 7), site: '' },
   gongmu: { site: '' },

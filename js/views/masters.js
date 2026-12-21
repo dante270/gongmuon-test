@@ -189,7 +189,7 @@ function viewSites() {
     email: el('input', { id: 'mem-email', type: 'email', placeholder: '초대할 분의 가입 이메일' }),
     name: el('input', { id: 'mem-name', placeholder: '이름 (예: 김현우)' }),
     phone: el('input', { id: 'mem-phone', placeholder: '연락처 (선택)', inputmode: 'tel' }),
-    role: el('select', { id: 'mem-role' }, el('option', { value: 'manager', selected: true }, '현장소장 (manager)'), el('option', { value: 'hq' }, '본사 (hq)')),
+    role: el('select', { id: 'mem-role' }, el('option', { value: 'manager', selected: true }, '현장소장 (manager)'), el('option', { value: 'hq' }, '본사 (hq)'), el('option', { value: 'exec' }, '대표 · 보기 전용 (exec)')),
   };
   const invBtn = el('button', { type: 'button', class: 'btn pri', id: 'mem-add', onclick: async () => {
     const email = mem.email.value.trim();
@@ -201,7 +201,8 @@ function viewSites() {
     });
     invBtn.disabled = false; invBtn.textContent = '구성원 추가';
     if (error) { flash(errorText(error), 'bad'); return; }
-    flash((mem.name.value.trim() || email) + ' 님을 ' + (mem.role.value === 'hq' ? '본사' : '현장소장') + '(으)로 추가했습니다. [현장·소장]에서 현장을 배정하세요.');
+    const roleKo = mem.role.value === 'hq' ? '본사' : mem.role.value === 'exec' ? '대표(보기 전용)' : '현장소장';
+    flash((mem.name.value.trim() || email) + ' 님을 ' + roleKo + '(으)로 추가했습니다.' + (mem.role.value === 'manager' ? ' [현장·소장]에서 현장을 배정하세요.' : ''));
     await reloadNow();
   } }, '구성원 추가');
 
@@ -210,7 +211,7 @@ function viewSites() {
     el('h2', null, '구성원 (' + members.length + '명)'),
     el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '초대할 분은 먼저 같은 이메일로 공무온에 회원가입해야 합니다(이메일 인증 완료 후). 가입한 이메일을 찾아 회사 구성원으로 연결합니다.'),
     members.length ? table(['이름', '역할', '연락처', '상태'], members.map(m => el('tr', null,
-      td(m.name + (m.user_id === S.user.id ? ' (나)' : '')), td(m.role === 'hq' ? '본사 (hq)' : '현장소장 (manager)'), td(m.phone || '—'), td(m.active === false ? '비활성' : '활성')))) : el('div', { class: 'empty' }, '구성원이 없습니다.'),
+      td(m.name + (m.user_id === S.user.id ? ' (나)' : '')), td(m.role === 'hq' ? '본사 (hq)' : m.role === 'exec' ? '대표 · 보기 전용 (exec)' : '현장소장 (manager)'), td(m.phone || '—'), td(m.active === false ? '비활성' : '활성')))) : el('div', { class: 'empty' }, '구성원이 없습니다.'),
     el('h3', null, '구성원 추가 (이메일로 찾기)'),
     el('div', { class: 'row' },
       el('label', { class: 'f' }, '가입 이메일 *', mem.email), el('label', { class: 'f' }, '이름', mem.name),
