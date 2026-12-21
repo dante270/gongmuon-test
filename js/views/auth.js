@@ -3,14 +3,27 @@ import { sb, errorText } from '../client.js';
 import { createCompany } from '../data.js';
 import { el, $ } from '../util.js';
 
+// SVG는 el()(HTML 네임스페이스)로 만들면 그려지지 않으므로 마크업으로 넣습니다.
+const LOGO_SVG = '<svg width="46" height="46" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#0B1220"/><rect x="10" y="30" width="76" height="38" rx="19" fill="#2E5BFF"/><circle cx="64" cy="49" r="14" fill="#fff"/><path d="M57.5 49.5l4.5 4.5 8.5-9.5" fill="none" stroke="#2E5BFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function brandSvg() {
-  return el('span', { style: 'display:inline-flex;align-items:center;gap:10px' },
-    el('svg', { width: '46', height: '46', viewBox: '0 0 96 96', 'aria-hidden': 'true' },
-      el('rect', { width: '96', height: '96', rx: '22', fill: '#0B1220' }),
-      el('rect', { x: '10', y: '30', width: '76', height: '38', rx: '19', fill: '#2E5BFF' }),
-      el('circle', { cx: '64', cy: '49', r: '14', fill: '#fff' }),
-      el('path', { d: 'M57.5 49.5l4.5 4.5 8.5-9.5', fill: 'none', stroke: '#2E5BFF', 'stroke-width': '3.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })),
+  const ic = el('span', { class: 'auth-logo' }); ic.innerHTML = LOGO_SVG;
+  return el('span', { style: 'display:inline-flex;align-items:center;gap:10px' }, ic,
     el('span', null, '공무온 ', el('small', null, 'GONGMUON')));
+}
+
+// 넓은 화면 로그인 왼쪽 소개 영역 (도면 모눈 + 골조·타워크레인 선화)
+const SIDE_DRAW = '<svg class="draw" viewBox="0 0 460 220" fill="none" stroke="#A9BCFF" stroke-opacity=".5" stroke-width="1.2" aria-hidden="true"><path d="M0 210.5H460" stroke-opacity=".7"/><path d="M40 210V50M100 210V50M160 210V50M220 210V50" stroke-width="1.6"/><path d="M34 170H226M34 130H226M34 90H226" stroke-width="1.8"/><path d="M37 50V40M43 50V40M97 50V40M103 50V40M157 50V40M163 50V40M217 50V40M223 50V40" stroke-opacity=".35"/><rect x="48" y="178" width="44" height="22"/><rect x="108" y="178" width="44" height="22"/><rect x="168" y="178" width="44" height="22"/><rect x="48" y="138" width="44" height="22"/><rect x="108" y="138" width="44" height="22"/><rect x="168" y="138" width="44" height="22"/><rect x="48" y="98" width="44" height="22"/><rect x="108" y="98" width="44" height="22"/><rect x="168" y="98" width="44" height="22"/><rect x="262" y="130" width="86" height="80"/><path d="M262 170H348"/><path d="M380 210V32M392 210V32" stroke-width="1.4"/><path d="M380 210L392 198M380 198L392 186M380 186L392 174M380 174L392 162M380 162L392 150M380 150L392 138M380 138L392 126M380 126L392 114M380 114L392 102M380 102L392 90M380 90L392 78M380 78L392 66M380 66L392 54M380 54L392 42M380 42L392 30" stroke-opacity=".35"/><path d="M150 24H456M150 32H456M150 24V32" stroke-width="1.3"/><path d="M150 32L156 24L162 32M162 32L168 24L174 32M174 32L180 24L186 32M186 32L192 24L198 32M198 32L204 24L210 32M210 32L216 24L222 32M222 32L228 24L234 32M234 32L240 24L246 32M246 32L252 24L258 32M258 32L264 24L270 32M270 32L276 24L282 32M282 32L288 24L294 32M294 32L300 24L306 32M306 32L312 24L318 32M318 32L324 24L330 32M330 32L336 24L342 32M342 32L348 24L354 32M354 32L360 24L366 32M366 32L372 24L378 32M378 32L384 24L390 32M390 32L396 24L402 32M402 32L408 24L414 32M414 32L420 24L426 32M426 32L432 24L438 32M438 32L444 24L450 32M450 32L456 24L462 32" stroke-opacity=".35"/><path d="M378 24L386 4L394 24M386 4L156 24M386 4L450 24" stroke-opacity=".55"/><rect x="420" y="32" width="30" height="16" fill="#A9BCFF" fill-opacity=".18"/><path d="M247 32V96M253 32V96M250 96v6a4 4 0 1 1-4 4"/><path d="M250 104L214 110M250 104L286 110" stroke-opacity=".5"/><rect x="214" y="110" width="72" height="6"/></svg>';
+function authSide() {
+  const draw = el('div', { class: 'auth-draw' }); draw.innerHTML = SIDE_DRAW;
+  return el('aside', { class: 'auth-side', 'aria-label': '공무온 소개' },
+    el('div', { class: 'auth-side-top' },
+      el('span', { class: 'auth-eb' }, '건설 현장 공무 업무'),
+      el('h2', null, '현장 출역부터', el('br'), '노무비 정산까지, ', el('em', null, '한곳에서.')),
+      el('ul', { class: 'auth-pts' },
+        el('li', null, '현장소장은 휴대폰으로 출역·작업일보 입력'),
+        el('li', null, '본사는 확인·확정 한 번으로 노무비 자동 집계'),
+        el('li', null, '근로계약서 휴대폰 서명 · 신고 자료 내려받기'))),
+    draw);
 }
 
 // 로그인 화면·첫 회사 만들기·비밀번호 재설정 화면 공통 약관/안내 링크 (새 탭)
@@ -139,13 +152,15 @@ export function renderAuth(onSignedIn, initialMsg, initialKind) {
     pw2Wrap, msg, submit);
 
   root.replaceChildren(el('div', { class: 'auth-wrap' },
-    el('div', { class: 'auth-card' },
-      el('div', { class: 'auth-brand' }, brandSvg()),
-      el('div', { class: 'sub', style: 'margin-top:-6px' }, '건설 현장 출역·작업일보·노무비·안전관리비를 한곳에서 관리하는 비공개 업무용 SaaS입니다.'),
-      authTabs,
-      form,
-      resetPane,
-      el('div', { class: 'auth-note' }, '가입한 이메일은 확인 메일을 누른 뒤 로그인할 수 있습니다. 첫 로그인 뒤 회사가 없으면 회사명을 입력해 Starter 요금제(현장 2개까지)로 시작합니다.')),
+    el('div', { class: 'auth-shell' },
+      authSide(),
+      el('div', { class: 'auth-card' },
+        el('div', { class: 'auth-brand' }, brandSvg()),
+        el('div', { class: 'sub', style: 'margin-top:-6px' }, '건설 현장 출역·작업일보·노무비·안전관리비를 한곳에서 관리하는 공무온 업무 화면입니다.'),
+        authTabs,
+        form,
+        resetPane,
+        el('div', { class: 'auth-note' }, '가입한 이메일은 확인 메일을 누른 뒤 로그인할 수 있습니다. 첫 로그인 뒤 회사가 없으면 회사명을 입력해 Starter 요금제(현장 2개까지)로 시작합니다.'))),
     authFoot()));
   root.hidden = false;
   if (initialMsg) setMsg(initialMsg, initialKind || 'bad');
