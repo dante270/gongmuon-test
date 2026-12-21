@@ -1,0 +1,44 @@
+// 공무온 SaaS (2단계) 설정 — 공개(클라이언트용) 값만 둡니다.
+// anon 키는 브라우저에 넣어도 되는 공개 키이며, 데이터 보호는 RLS가 담당합니다.
+// service_role 키·Management API 토큰·DB 비밀번호는 절대 이 폴더(클라이언트)에 넣지 않습니다.
+export const SUPABASE_URL = 'https://gqueufwaduiuszcwqxbk.supabase.co';
+export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdxdWV1ZndhZHVpdXN6Y3dxeGJrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1NTk0OTcsImV4cCI6MjExMzEzNTQ5N30.bKyIxnh7ilnOys8yErthHsPrq_yF0DMLXLXDpwfvqh4';
+
+export const PLAN_LABEL = { starter: 'Starter', standard: 'Standard', pro: 'Pro' };
+
+export const LOG_STATUS = { entered: '확인 대기', returned: '수정 요청', confirmed: '확정' };
+
+export const EXP_CATS = ['식대·간식', '소모품·자재', '유류·운반', '기타'];
+export const EXP_PAYS = ['현장카드', '현금·개인선지급'];
+
+// 안전관리비 법정 사용항목 7개 — 개인보호구만 증빙 5종(ppe), 그 외는 4종(facility)
+export const SAFE_CATS = ['안전시설비', '개인보호구', '안전관리자 인건비', '안전진단·기술지도', '교육·행사', '건강장해예방', '기타'];
+export const SAFE_DOCS_GENERAL = [
+  ['tax', '세금계산서·카드영수증'],
+  ['bill', '거래명세서'],
+  ['photo', '구매사진 (물품 납품)'],
+  ['site', '현장·설치 사진 (설치 전후·현장 배치)'],
+];
+export const SAFE_DOCS_PPE = [
+  ['tax', '세금계산서·카드영수증'],
+  ['bill', '거래명세서'],
+  ['photo', '구매사진 (반입·검수)'],
+  ['ledger', '지급대장 (근로자 날인/서명)'],
+  ['wear', '착용사진 (현장 착용)'],
+];
+export const safeDocsFor = cat => (cat === '개인보호구' ? SAFE_DOCS_PPE : SAFE_DOCS_GENERAL);
+
+export const WORKER_PAY_TYPES = ['직영', '사무소', '업체'];
+export const SITE_STATUS = ['준비', '진행', '휴면', '준공'];
+
+// 공정률 1단계 — 공종·비중 기본 틀(건축 신축). 본사가 현장별로 고칠 수 있고 합계는 100%여야 합니다.
+export const WBS_TPL = [['가설·토공', 5], ['기초', 10], ['골조', 35], ['마감', 30], ['설비·전기', 15], ['외부·부대', 5]];
+
+// Storage 버킷(모두 비공개) — 경로 규칙: {company_id}/{site_id}/..., worker-docs만 {company_id}/{worker_id}/...
+export const BUCKET = {
+  receipts: 'receipts',
+  safety: 'safety-docs',
+  extra: 'extra-works',
+  signatures: 'signatures',
+  workerDocs: 'worker-docs',
+};

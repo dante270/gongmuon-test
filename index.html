@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>공무온 · 건설 현장 출역·노무비 관리 (SaaS)</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='22' fill='%231F2A37'/%3E%3Crect x='10' y='30' width='76' height='38' rx='19' fill='%23F26A21'/%3E%3Ccircle cx='64' cy='49' r='14' fill='%23fff'/%3E%3Cpath d='M57.5 49.5l4.5 4.5 8.5-9.5' fill='none' stroke='%23F26A21' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+<script src="vendor/supabase.js"></script>
+</head>
+<body>
+<div id="boot" class="boot" role="status">공무온을 불러오는 중입니다…</div>
+
+<!-- 로그인 / 회원가입 / 첫 회사 만들기 -->
+<div id="auth-root" hidden></div>
+
+<!-- 로그인 후 앱 -->
+<div id="app-root" hidden>
+  <header>
+    <div class="top">
+      <span class="brand" aria-label="공무온">
+        <svg width="44" height="24" viewBox="0 22 96 52" aria-hidden="true"><rect x="4" y="26" width="88" height="44" rx="22" fill="#F26A21"/><circle cx="70" cy="48" r="16" fill="#fff"/><path d="M62.5 48.5l5 5 9.5-10.5" fill="none" stroke="#F26A21" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        공무온 <small>SaaS</small>
+      </span>
+      <div class="rolebox">
+        <span class="company-chip" id="hd-company"></span>
+        <span class="plan-chip" id="hd-plan"></span>
+        <span class="rt-chip" id="hd-rt" title="실시간 연결 상태">실시간 연결 중…</span>
+        <span class="user-chip" id="hd-user"></span>
+        <button type="button" class="btn sm hdr-btn" id="btn-refresh" title="데이터를 다시 불러옵니다">새로고침</button>
+        <button type="button" class="btn sm hdr-btn" id="btn-logout">로그아웃</button>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="메뉴">
+      <button type="button" role="tab" data-tab="check" aria-selected="true">확인<span class="badge" id="pendBadge" hidden>0</span></button>
+      <button type="button" role="tab" data-tab="input" aria-selected="false">출역·작업일보</button>
+      <button type="button" role="tab" data-tab="labor" aria-selected="false">노무비·장비 집계</button>
+      <button type="button" role="tab" data-tab="gongmu" aria-selected="false">공무·정산<span class="badge" id="gmBadge" hidden>0</span></button>
+      <button type="button" role="tab" data-tab="report" aria-selected="false">신고 자료</button>
+      <button type="button" role="tab" data-tab="masters" aria-selected="false">명부·현장 관리</button>
+    </nav>
+  </header>
+  <main>
+    <div id="conn" class="note warn" role="status" hidden></div>
+    <div id="view"></div>
+  </main>
+  <footer>
+    <div class="foot-in">
+      <div class="foot-top">
+        <span class="foot-brand">
+          <svg width="28" height="28" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#1F2A37"/><rect x="10" y="30" width="76" height="38" rx="19" fill="#F26A21"/><circle cx="64" cy="49" r="14" fill="#fff"/><path d="M57.5 49.5l4.5 4.5 8.5-9.5" fill="none" stroke="#F26A21" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>공무온 <small>GONGMUON</small></span>
+        </span>
+        <span class="foot-copy">비공개 업무용 SaaS (2단계 · Supabase Auth · DB · Storage)</span>
+      </div>
+      <p class="foot-disclaim">본 서비스는 노무·세무·법률 자문을 대체하지 않으며, 실제 신고·판단은 노무사·세무사 등 전문가의 확인이 필요합니다.</p>
+      <div class="foot-biz">
+        <span><b>상호</b> 보네컴퍼니 (Bonne Company)</span>
+        <span><b>대표</b> 김지영</span>
+        <span><b>사업자등록번호</b> 489-38-01184</span>
+        <span><b>운영 브랜드</b> 공무온 (GONGMUON)</span>
+      </div>
+      <p class="foot-copy">© 2026 Bonne Company. All rights reserved.</p>
+    </div>
+  </footer>
+</div>
+
+<div id="modal" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
