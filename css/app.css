@@ -379,3 +379,26 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--or);box-
   .ceo-list table{font-size:13px}
   .foot-top{flex-direction:column;align-items:flex-start}
 }
+
+/* ===== 로그인 화면 정리 (2026-12-21): 로고 아이콘 · 블루 탭 · 넓은 화면 2단 · 도면 모눈 ===== */
+.auth-wrap{background:linear-gradient(rgba(46,91,255,.05) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,rgba(46,91,255,.05) 1px,transparent 1px) 0 0/24px 24px,radial-gradient(900px 520px at 12% 0%,rgba(220,228,255,.9) 0%,rgba(220,228,255,0) 62%),linear-gradient(180deg,#F5F7FF 0%,#F2F4F7 100%)}
+.auth-logo{display:inline-flex;line-height:0}
+.auth-logo svg{display:block;width:46px;height:46px}
+.auth-tabs button[aria-pressed=true]{background:var(--or);color:#fff;box-shadow:0 6px 14px -6px rgba(46,91,255,.6)}
+.auth-shell{width:min(460px,100%);display:flex;flex-direction:column}
+.auth-shell .auth-card{width:100%}
+.auth-side{display:none}
+@media(min-width:960px){
+  .auth-shell{width:min(1020px,100%);display:grid;grid-template-columns:1.02fr 1fr;background:var(--card);border-radius:24px;overflow:hidden;border:1px solid rgba(11,18,32,.06);box-shadow:0 1px 2px rgba(11,18,32,.04),0 28px 70px -26px rgba(11,18,32,.28)}
+  .auth-shell .auth-card{border:0;border-radius:0;box-shadow:none;padding:44px 46px;justify-content:center}
+  .auth-side{display:flex;flex-direction:column;justify-content:space-between;gap:24px;padding:44px 42px 0;min-height:580px;color:#fff;background:linear-gradient(rgba(255,255,255,.055) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,rgba(255,255,255,.055) 1px,transparent 1px) 0 0/24px 24px,radial-gradient(110% 80% at 100% 0%,rgba(46,91,255,.5) 0%,rgba(46,91,255,0) 62%),#0B1220}
+}
+.auth-eb{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(46,91,255,.22);border:1px solid rgba(169,188,255,.35);color:#C9D5FF;font-size:12.5px;font-weight:800}
+.auth-eb::before{content:'';width:6px;height:6px;border-radius:50%;background:#7F9BFF}
+.auth-side h2{margin:18px 0 0;font-size:30px;line-height:1.32;font-weight:800;letter-spacing:-.035em}
+.auth-side h2 em{font-style:normal;color:#8FA8FF}
+.auth-pts{list-style:none;margin:22px 0 0;padding:0;display:flex;flex-direction:column;gap:10px;font-size:14.5px;font-weight:600;color:#C6CEDD}
+.auth-pts li{display:flex;align-items:flex-start;gap:9px}
+.auth-pts li::before{content:'✓';flex:none;display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;margin-top:2px;border-radius:50%;background:rgba(46,91,255,.35);color:#fff;font-size:11px;font-weight:900}
+.auth-draw{line-height:0;margin:0 -42px}
+.auth-draw svg{display:block;width:100%;height:auto}
