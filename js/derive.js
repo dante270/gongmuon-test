@@ -74,8 +74,7 @@ export function gongmuBadgeCount() {
 
 /* ===================== 공정률 1단계 (2026-12-21 이식) =====================
    본사 공종·비중(sites.wbs) × 소장 공종별 진척(daily_logs.wp) = 실적 공정률(daily_logs.prog)
-   계획은 착공일~준공예정일 표준 S커브(기간 경과율 x → x²(3-2x)×100).
-   특허 미공개 자동검증 로직(OCR·EXIF·교차 무결성 등)은 포함하지 않습니다. */
+   계획은 착공일~준공예정일 표준 S커브(기간 경과율 x → x²(3-2x)×100). */
 
 export const WBS_DEFAULT = () => WBS_TPL.map(([n, w]) => ({ n, w }));
 export function wbsOf(s) {
