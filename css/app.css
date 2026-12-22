@@ -455,6 +455,7 @@ html body .note.bad{background-color:#FFF1F0;color:#D92D20}
   .doc input.lc-sm,.doc select.lc-sm{font-size:16px;min-height:42px}
 }
 @media print{
+  #app-root,#auth-root,#boot{display:none!important}
   #modal{position:static!important;display:block!important;background:#fff!important;padding:0!important;overflow:visible!important}
   #modal .mbox{width:100%!important;max-width:none!important;border-radius:0!important;box-shadow:none!important;padding:0!important;gap:0!important;background:#fff!important}
   .doc{border:0!important;border-radius:0!important;padding:0!important}
