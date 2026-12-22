@@ -12,6 +12,7 @@ export const emptyData = () => ({
   logEquipment: [],
   receipts: [],
   safetyItems: [],
+  laborContracts: [],
 });
 
 export const S = {
@@ -26,7 +27,7 @@ export const S = {
   csite: '',                                                    // 확인 탭 현장 필터
   ceoM: '',                                                     // 대표 요약 · 월별 투입비 검색월
   input: { site: '', date: today(), draft: null, dirty: false, showW: false, showE: false },
-  labor: { month: today().slice(0, 7), site: '' },
+  labor: { month: today().slice(0, 7), site: '', cs: '' },
   gongmu: { site: '' },
   report: { month: today().slice(0, 7), site: '' },
   masters: { sub: 'sites', workerSite: '', equipSite: '' },

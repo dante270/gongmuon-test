@@ -402,3 +402,61 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--or);box-
 .auth-pts li::before{content:'✓';flex:none;display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;margin-top:2px;border-radius:50%;background:rgba(46,91,255,.35);color:#fff;font-size:11px;font-weight:900}
 .auth-draw{line-height:0;margin:0 -42px}
 .auth-draw svg{display:block;width:100%;height:auto}
+/* ===== 2026-12-22: 인앱 웹뷰 강제 다크 방어 — 라이트 고정 · 배경/글자색 명시 ===== */
+:root{color-scheme:light;color-scheme:light only;color-scheme:only light}
+html{background-color:#F2F4F7;color-scheme:light only}
+html body{background-color:#F2F4F7;color:#0B1220}
+html body #app-root,html body #auth-root,html body #modal,html body #modal .mbox{color-scheme:light only;color:#0B1220}
+html body .card,html body .stat,html body .mbox,html body .auth-card,html body>footer,html body .ceo-card{background-color:#FFFFFF;color:#0B1220}
+html body .stat.kdark{background-color:#0B1220;color:#FFFFFF}
+html body .pg2,html body .ceo-mini div,html body .wp-r{background-color:#F6F7F9;color:#0B1220}
+html body .panel{background-color:#F5F7FF;color:#0B1220}
+html body input,html body select,html body textarea{background-color:#FFFFFF;color:#0B1220;border-color:#D6DBE4}
+html body input::placeholder,html body textarea::placeholder{color:#8A94A6}
+html body .btn{background-color:#FFFFFF;color:#0B1220}
+html body .btn.pri{background-color:#2E5BFF;color:#FFFFFF}
+html body .btn.dark{background-color:#0B1220;color:#FFFFFF}
+html body .btn.bad{background-color:#FFF1F0;color:#D92D20;border-color:#FECDCA}
+html body .doc{background-color:#FFFFFF;color:#111111}
+html body .doc th{background-color:#F2F4F7;color:#344054}
+html body .doc td,html body .doc h3,html body .doc p{color:#111111}
+html body .doc input,html body .doc select,html body .doc textarea{background-color:#FFFFFF;color:#111111;border-color:#D0D5DD}
+html body #modal{background-color:rgba(11,18,32,.45)}
+html body .note.warn{background-color:#FFF6E5;color:#B25E09}
+html body .note.ok{background-color:#E8F8F0;color:#0A7A4B}
+html body .note.bad{background-color:#FFF1F0;color:#D92D20}
+
+/* ===== 2026-12-22: 일용근로자 근로계약서 모달 (근로기준법 §17·§48·§55·§56·§60) ===== */
+#lc-card .lc-hd{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 14px}
+#lc-card .lc-hd label.f{margin:0;flex:0 1 260px}
+#lc-card .lc-sum{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 10px}
+#lc-table th:nth-child(3),#lc-table td:nth-child(3){text-align:right}
+.doc .bd{display:flex;flex-direction:column;gap:3px;font-size:12.5px;line-height:1.55}
+.doc .bd b{font-weight:800;color:#111}
+.doc .bd .fine{color:#475467;font-size:11.5px}
+.doc .bd .chip{margin:0 4px 0 0;font-size:11px;white-space:normal}
+.doc .tdtext{font-size:12.5px;line-height:1.55;display:flex;flex-direction:column;gap:3px}
+.doc .fine{color:#475467;font-size:11.5px;line-height:1.5}
+.doc td{word-break:keep-all;overflow-wrap:anywhere}
+.doc .lc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px}
+.doc .lc-grid label{display:flex;flex-direction:column;gap:2px;min-width:0}
+.doc .lc-grid label>span{font-size:11px;color:#475467;font-weight:700}
+.doc input.lc-sm,.doc select.lc-sm{min-height:38px;padding:6px 9px;font-size:13px;width:100%}
+.doc .req{color:#D92D20;font-weight:800;margin-left:2px}
+.doc input.miss,.doc select.miss{border-color:#D92D20!important;background:#FFF5F4!important}
+.lc-checks{display:flex;flex-direction:column;gap:4px}
+.lc-checks label.ck{align-items:flex-start;min-height:0;font-size:13px;line-height:1.5}
+.lc-checks label.ck input{margin-top:3px;flex:none}
+@media(max-width:600px){
+  .doc{padding:12px;font-size:13px}
+  .doc th{width:30%;padding:6px 7px;font-size:12px}
+  .doc td{padding:6px 7px}
+  .doc .lc-grid{grid-template-columns:1fr}
+  .doc input.lc-sm,.doc select.lc-sm{font-size:16px;min-height:42px}
+}
+@media print{
+  #modal{position:static!important;display:block!important;background:#fff!important;padding:0!important;overflow:visible!important}
+  #modal .mbox{width:100%!important;max-width:none!important;border-radius:0!important;box-shadow:none!important;padding:0!important;gap:0!important;background:#fff!important}
+  .doc{border:0!important;border-radius:0!important;padding:0!important}
+  .doc .bd .chip{border:1px solid #D0D5DD}
+}

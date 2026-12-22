@@ -215,7 +215,7 @@ export function renderRecovery(session, onDone) {
 export function renderOnboarding(onReady, onLogout, prefillName) {
   const root = $('auth-root');
   const f = {
-    name: el('input', { id: 'ob-name', placeholder: '예: 단테종합건설 주식회사', required: true }),
+    name: el('input', { id: 'ob-name', placeholder: '예: 주식회사 OO건설', required: true }),
     ceo_name: el('input', { id: 'ob-ceo', placeholder: '대표자명 (선택)' }),
     biz_no: el('input', { id: 'ob-biz', placeholder: '예: 489-38-01184 (선택)' }),
     phone: el('input', { id: 'ob-phone', placeholder: '010-0000-0000 (선택)', inputmode: 'tel' }),

@@ -142,7 +142,7 @@ export async function reloadNow() {
 /* ===================== Realtime ===================== */
 
 const RT_TABLES = ['companies', 'company_members', 'sites', 'site_managers', 'workers', 'equipment',
-  'daily_logs', 'daily_log_workers', 'daily_log_equipment', 'expense_receipts', 'safety_items'];
+  'daily_logs', 'daily_log_workers', 'daily_log_equipment', 'expense_receipts', 'safety_items', 'labor_contracts'];
 
 export function stopRealtime() {
   if (S.stopRealtime) { try { S.stopRealtime(); } catch (e) { /* */ } S.stopRealtime = null; }
@@ -223,7 +223,7 @@ export async function doLogout() {
   S.signed = new Map();
   S.tab = 'check'; S.memo = {}; S.csite = ''; S.ceoM = '';
   S.input = { site: '', date: today(), draft: null, dirty: false, showW: false, showE: false };
-  S.labor = { month: today().slice(0, 7), site: '' };
+  S.labor = { month: today().slice(0, 7), site: '', cs: '' };
   S.gongmu = { site: '' };
   S.report = { month: today().slice(0, 7), site: '' };
   S.masters = { sub: 'sites', workerSite: '', equipSite: '' };

@@ -49,9 +49,10 @@ export async function loadAll() {
     sb.from('daily_log_equipment').select('*').order('created_at', { ascending: true }),
     sb.from('expense_receipts').select('*').order('created_at', { ascending: true }),
     sb.from('safety_items').select('*').order('created_at', { ascending: false }),
+    sb.from('labor_contracts').select('*').order('signed_at', { ascending: false }),
   ];
   const res = await Promise.all(qs);
-  const keys = ['sites', 'members', 'siteManagers', 'workers', 'equipment', 'dailyLogs', 'logWorkers', 'logEquipment', 'receipts', 'safetyItems'];
+  const keys = ['sites', 'members', 'siteManagers', 'workers', 'equipment', 'dailyLogs', 'logWorkers', 'logEquipment', 'receipts', 'safetyItems', 'laborContracts'];
   const next = emptyData();
   for (let i = 0; i < res.length; i++) {
     if (res[i].error) throw new Error(errorText(res[i].error));
@@ -274,5 +275,39 @@ export async function deleteSafetyItem(item) {
   if (!data || !data.length) return { ok: false, message: '권한이 없어 지우지 못했습니다.' };
   const paths = Object.values(item.docs || {}).map(d => d && d.path).filter(Boolean);
   await removeObjects(BUCKET.safety, paths);
+  return { ok: true };
+}
+
+/* ===================== 일용근로자 근로계약서 (labor_contracts · Storage signatures) ===================== */
+
+// 서명 이미지(PNG data URL)를 비공개 signatures 버킷 {company_id}/{site_id}/ 파일로 저장 (재서명 시 덮어쓰기)
+export async function uploadSignature(companyId, siteId, workerId, month, dataUrl) {
+  const blob = await (await fetch(dataUrl)).blob();
+  const path = `${companyId}/${siteId}/contract_${workerId || 'w'}_${month}.png`;
+  const up = await sb.storage.from(BUCKET.signatures).upload(path, blob, { contentType: 'image/png', upsert: true });
+  if (up.error) return { ok: false, message: errorText(up.error) };
+  return { ok: true, path };
+}
+
+// 근로계약서 저장(서명) — 같은 (회사·근로자·월·현장) 계약이 있으면 갱신(upsert)
+export async function saveLaborContract(payload, sigDataUrl) {
+  const up = await uploadSignature(payload.company_id, payload.site_id, payload.worker_id, payload.contract_month, sigDataUrl);
+  if (!up.ok) return { ok: false, message: '서명 이미지를 저장하지 못했습니다: ' + up.message };
+  const row = { ...payload, signature_path: up.path };
+  const { data, error } = await sb.from('labor_contracts')
+    .upsert(row, { onConflict: 'company_id,worker_id,contract_month,site_id' })
+    .select('id');
+  if (error) return { ok: false, message: '근로계약서를 저장하지 못했습니다: ' + errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 근로계약서를 저장하지 못했습니다.' };
+  return { ok: true, id: data[0].id, path: up.path };
+}
+
+// 근로자 사본 교부 기록 (교부 방식 · 교부 일시 — 근로기준법 §17② 교부 의무)
+export async function setContractDelivery(contract, method) {
+  const { data, error } = await sb.from('labor_contracts')
+    .update({ delivery: method, delivery_at: new Date().toISOString() })
+    .eq('id', contract.id).select('id');
+  if (error) return { ok: false, message: errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 교부 기록을 저장하지 못했습니다.' };
   return { ok: true };
 }

@@ -34,6 +34,13 @@ export const SITE_STATUS = ['준비', '진행', '휴면', '준공'];
 // 공정률 1단계 — 공종·비중 기본 틀(건축 신축). 본사가 현장별로 고칠 수 있고 합계는 100%여야 합니다.
 export const WBS_TPL = [['가설·토공', 5], ['기초', 10], ['골조', 35], ['마감', 30], ['설비·전기', 15], ['외부·부대', 5]];
 
+// 일용근로자 근로계약서 (근로기준법 §17·§48·§55·§56·§60) — 2026-12-22 법적 보완
+export const CONTRACT_TERMS_VERSION = '2026-12-22';
+// 2026년 적용 최저임금 — 고용노동부 고시 제2025-47호 (2026-01-01~2026-12-31): 시간급 10,320원 · 월 환산 2,156,880원(209시간)
+export const MIN_WAGE = { year: 2026, hourly: 10320, monthly: 2156880 };
+// 회사 공수 기준 (출역·작업일보의 야근 1.5 · 철야 2.0과 같은 기준)
+export const WORK_MULT = { overtime: 1.5, night: 2.0 };
+
 // Storage 버킷(모두 비공개) — 경로 규칙: {company_id}/{site_id}/..., worker-docs만 {company_id}/{worker_id}/...
 export const BUCKET = {
   receipts: 'receipts',

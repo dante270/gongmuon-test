@@ -3,6 +3,7 @@ import { S } from '../state.js';
 import { el, col, stat, table, td, today, won, num, fg, mlabel, sortBy } from '../util.js';
 import { mySites, logWorkersOf, logEquipmentOf, workerFee } from '../derive.js';
 import { render } from '../shell.js';
+import { contractsSection } from './contracts.js';
 
 export function viewLabor() {
   const wrap = col();
@@ -83,6 +84,10 @@ export function viewLabor() {
     erows.map(r => el('tr', null, td(r.name), td(r.vendor || '—'), td(r.days.size + '일', 'n'), td(num(r.amount), 'n'))),
     null, [2, 3]));
   wrap.append(c2);
+
+  // 월별 근로계약서 (근로기준법 §17·§48·§55·§56·§60) — 서명·사본 교부
+  const cc = contractsSection();
+  if (cc) wrap.append(cc);
 
   return wrap;
 }
