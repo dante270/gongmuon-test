@@ -71,8 +71,9 @@ export async function loadAll() {
     ['safetyItems', 'safety_items', '*', 'created_at', false],
     ['laborContracts', 'labor_contracts', '*', 'signed_at', false],
   ];
-  const [finance, ...res] = await Promise.all([
+  const [finance, priv, ...res] = await Promise.all([
     fetchAllRows('site_finance', 'site_id, amount', 'created_at', true, sb, 'site_id'),
+    fetchAllRows('worker_private', 'worker_id, birth, phone, addr, bank, acct, holder', 'created_at', true, sb, 'worker_id'),
     ...list.map(([, table, cols, by, asc]) => fetchAllRows(table, cols, by, asc)),
   ]);
   const next = emptyData();
@@ -80,9 +81,22 @@ export async function loadAll() {
   // 도급금액은 본사·대표만 읽을 수 있는 표에 따로 있다. 소장에게는 서버가 한 줄도 보내지 않는다.
   const amounts = new Map(finance.map(f => [f.site_id, Number(f.amount) || 0]));
   for (const s of next.sites) s.amount = amounts.get(s.id) || 0;
+  // 근로자 개인정보도 따로 있다. 소장은 자기 현장에 소속되거나 출역한 근로자 것만 받는다.
+  const privs = new Map(priv.map(({ worker_id, ...p }) => [worker_id, p]));
+  const none = { birth: null, phone: null, addr: null, bank: null, acct: null, holder: null };
+  for (const w of next.workers) Object.assign(w, privs.get(w.id) || none);
   S.data = next;
   S.ready = true;
   return next;
+}
+
+/* ===================== 근로자 등록 ===================== */
+
+// 명부(workers)와 개인정보(worker_private)를 서버에서 한 번에 저장한다.
+export async function createWorker(payload) {
+  const { data, error } = await sb.rpc('create_worker', { p: payload });
+  if (error) return { ok: false, message: errorText(error) };
+  return { ok: true, id: data };
 }
 
 /* ===================== Storage ===================== */
@@ -267,7 +281,6 @@ export async function insertSafetyItem({ companyId, siteId, spentDate, cat, name
     docs[k] = { file: f.name, path, at: today() };
   }
   const missing = requiredKeys.filter(k => !docs[k]);
-  const status = missing.length ? 'miss' : 'ok';
   const { data, error } = await sb.from('safety_items').insert({
     company_id: companyId,
     site_id: siteId,
@@ -278,7 +291,7 @@ export async function insertSafetyItem({ companyId, siteId, spentDate, cat, name
     amount: Math.max(1, Math.round(amount)),
     memo: (memo || '').trim() || null,
     docs,
-    status,
+    status: 'miss', // 'ok'(확인)는 본사가 [증빙 확인]을 눌러야만 된다
   }).select('id');
   if (error) { await removeObjects(BUCKET.safety, uploaded); return { ok: false, message: '안전관리비 내역을 저장하지 못했습니다: ' + errorText(error) }; }
   return { ok: true, id: data && data[0] && data[0].id, missing };
@@ -302,23 +315,25 @@ export async function deleteSafetyItem(item) {
 
 /* ===================== 일용근로자 근로계약서 (labor_contracts · Storage signatures) ===================== */
 
-// 서명 이미지(PNG data URL)를 비공개 signatures 버킷 {company_id}/{site_id}/ 파일로 저장 (재서명 시 덮어쓰기)
+// 서명 이미지(PNG data URL)를 비공개 signatures 버킷 {company_id}/{site_id}/ 파일로 저장 (서명할 때마다 새 파일)
 export async function uploadSignature(companyId, siteId, workerId, month, dataUrl) {
   const blob = await (await fetch(dataUrl)).blob();
-  const path = `${companyId}/${siteId}/contract_${workerId || 'w'}_${month}.png`;
-  const up = await sb.storage.from(BUCKET.signatures).upload(path, blob, { contentType: 'image/png', upsert: true });
+  const path = `${companyId}/${siteId}/contract_${workerId || 'w'}_${month}_${Date.now()}.png`;
+  const up = await sb.storage.from(BUCKET.signatures).upload(path, blob, { contentType: 'image/png', upsert: false });
   if (up.error) return { ok: false, message: errorText(up.error) };
   return { ok: true, path };
 }
 
-// 근로계약서 저장(서명) — 같은 (회사·근로자·월·현장) 계약이 있으면 갱신(upsert)
+// 근로계약서 저장(서명) — 같은 (회사·근로자·월·현장) 계약이 이미 있으면 덮어쓰지 않고 멈춘다
 export async function saveLaborContract(payload, sigDataUrl) {
   const up = await uploadSignature(payload.company_id, payload.site_id, payload.worker_id, payload.contract_month, sigDataUrl);
   if (!up.ok) return { ok: false, message: '서명 이미지를 저장하지 못했습니다: ' + up.message };
   const row = { ...payload, signature_path: up.path };
   const { data, error } = await sb.from('labor_contracts')
-    .upsert(row, { onConflict: 'company_id,worker_id,contract_month,site_id' })
+    .insert(row)
     .select('id');
+  if (error) await removeObjects(BUCKET.signatures, [up.path]);
+  if (error && error.code === '23505') return { ok: false, message: '이 근로자는 이 현장·이 달의 계약서에 이미 서명했습니다. 목록의 [보기]에서 확인해 주세요.' };
   if (error) return { ok: false, message: '근로계약서를 저장하지 못했습니다: ' + errorText(error) };
   if (!data || !data.length) return { ok: false, message: '권한이 없어 근로계약서를 저장하지 못했습니다.' };
   return { ok: true, id: data[0].id, path: up.path };
