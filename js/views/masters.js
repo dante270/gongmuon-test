@@ -105,15 +105,21 @@ function viewSites() {
       name,
       owner: f.owner.value.trim() || null,
       addr: f.addr.value.trim() || null,
-      amount: Math.max(0, Math.round(unc(f.amount.value))),
       start_date: f.start_date.value || null,
       end_date: f.end_date.value || null,
       status: f.status.value,
       safety_budget: Math.max(0, Math.round(unc(f.safety_budget.value))),
       wbs: wv.wbs,
     }).select('id');
+    // 도급금액은 본사·대표만 보는 표에 따로 저장한다. 실패하면 방금 만든 빈 현장을 되돌린다.
+    let finError = null;
+    if (!error && data && data.length) {
+      const fin = await sb.from('site_finance').insert({ site_id: data[0].id, company_id: S.company.id, amount: Math.max(0, Math.round(unc(f.amount.value))) }).select('site_id');
+      finError = fin.error;
+      if (finError) await sb.from('sites').delete().eq('id', data[0].id);
+    }
     addBtn.disabled = false; addBtn.textContent = '현장 등록';
-    if (error) { flash('현장을 등록하지 못했습니다: ' + errorText(error), 'bad'); return; }
+    if (error || finError) { flash('현장을 등록하지 못했습니다: ' + errorText(error || finError), 'bad'); return; }
     if (!data || !data.length) { flash('현장을 등록할 권한이 없습니다.', 'bad'); return; }
     flash(name + ' 현장을 등록했습니다.');
     await reloadNow();
