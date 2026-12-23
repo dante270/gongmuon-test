@@ -35,9 +35,7 @@ function authFoot() {
       el('a', { href: 'https://gongmu-on.co.kr/guide.html', target: '_blank', rel: 'noopener' }, '이용안내')),
     el('div', { class: 'auth-contact' },
       el('span', null, '공무온 문의'),
-      el('a', { href: 'mailto:bonne.soft@gmail.com' }, 'bonne.soft@gmail.com'),
-      el('span', null, '·'),
-      el('a', { href: 'tel:+821082955727' }, '010-8295-5727')));
+      el('a', { href: 'mailto:bonne.soft@gmail.com' }, 'bonne.soft@gmail.com')));
 }
 
 export function renderAuth(onSignedIn, initialMsg, initialKind) {
