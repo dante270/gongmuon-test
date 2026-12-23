@@ -91,7 +91,7 @@ export function viewGongmu() {
     });
     if (!res.ok) { flash(res.message, 'bad'); saveBtn.disabled = false; saveBtn.textContent = '사용 내역 저장'; return; }
     if (res.missing && res.missing.length) flash('저장했습니다. 필수 증빙 ' + res.missing.length + '종이 비어 있어 [서류 누락]으로 표시됩니다.', 'warn');
-    else flash('저장했습니다. 필수 증빙 ' + reqKeys.length + '종이 모두 첨부되어 [증빙 완비]입니다.');
+    else flash('저장했습니다. 필수 증빙 ' + reqKeys.length + '종이 모두 첨부되어 [증빙 완비]입니다. 본사가 확인하면 [본사 확인]이 붙습니다.');
     await reloadNow();
   } }, '사용 내역 저장');
 
@@ -138,7 +138,8 @@ export function viewGongmu() {
         await reloadNow();
       } }, '반려'));
     }
-    actions.append(el('button', { type: 'button', class: 'btn sm bad', onclick: async () => {
+    // 본사가 확인한 건은 소장이 지울 수 없다 (서버에서도 막는다)
+    if (isHQ() || item.status !== 'ok') actions.append(el('button', { type: 'button', class: 'btn sm bad', onclick: async () => {
       if (!window.confirm('이 안전관리비 사용 내역과 첨부 증빙 파일을 지울까요?')) return;
       const res = await deleteSafetyItem(item);
       if (!res.ok) flash(res.message, 'bad'); else flash('사용 내역과 증빙 파일을 지웠습니다.');
@@ -149,6 +150,7 @@ export function viewGongmu() {
       el('div', { class: 'row between' },
         el('div', null, el('b', null, item.cat + ' · ' + item.name), ' ',
           el('span', { class: 'pill ' + stCls }, stLabel), ' ',
+          item.status === 'ok' ? el('span', { class: 'chip ok' }, '본사 확인') : null, ' ',
           el('span', { class: 'chip' }, '증빙 ' + req.length + '종 · ' + (item.doc_type === 'ppe' ? '개인보호구(ppe)' : '시설(facility)'))),
         el('b', null, won(item.amount))),
       el('div', { class: 'sub', style: 'margin-top:4px' },

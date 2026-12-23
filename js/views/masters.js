@@ -4,6 +4,7 @@ import { sb, errorText } from '../client.js';
 import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
 import { isHQ, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf } from '../derive.js';
 import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL } from '../config.js';
+import { createWorker } from '../data.js';
 import { render, reloadNow } from '../shell.js';
 
 export function viewMasters() {
@@ -263,10 +264,9 @@ function viewWorkers() {
     };
     if (!isHQ()) { payload.from_site = siteId; payload.from_by = who(); }
     addBtn.disabled = true; addBtn.textContent = '등록 중…';
-    const { data, error } = await sb.from('workers').insert(payload).select('id');
+    const res = await createWorker(payload);
     addBtn.disabled = false; addBtn.textContent = '근로자 등록';
-    if (error) { flash('근로자를 등록하지 못했습니다: ' + errorText(error), 'bad'); return; }
-    if (!data || !data.length) { flash('근로자를 등록할 권한이 없습니다.', 'bad'); return; }
+    if (!res.ok) { flash('근로자를 등록하지 못했습니다: ' + res.message, 'bad'); return; }
     flash(name + ' 님을 근로자 명부에 등록했습니다.');
     await reloadNow();
   } }, '근로자 등록');
@@ -286,7 +286,8 @@ function viewWorkers() {
 
   const workers = S.data.workers || [];
   const card = el('section', { class: 'card flat' },
-    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '근로자 명부 (' + workers.length + '명)')));
+    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '근로자 명부 (' + workers.length + '명)'),
+      isHQ() ? null : el('div', { class: 'sub' }, '연락처는 내 현장에 소속되거나 출역한 근로자만 보입니다.')));
   if (!workers.length) card.append(el('div', { class: 'empty' }, '등록된 근로자가 없습니다.'));
   else card.append(table(['이름', '직종', '구분', '소속', '일당', '연락처', '등록 경로', ''], workers.map(w => el('tr', null,
     td(el('b', null, w.name)), td(w.job || '—'), td(w.pay_type), td(w.org || '—'), td(num(w.wage), 'n'), td(w.phone || '—'),
