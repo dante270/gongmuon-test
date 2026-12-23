@@ -37,27 +37,49 @@ export async function createCompany(fields) {
 
 /* ===================== 전체 데이터 로드 (RLS 적용) ===================== */
 
-export async function loadAll() {
-  const qs = [
-    sb.from('sites').select('*').order('created_at', { ascending: true }),
-    sb.from('company_members').select('id, company_id, user_id, role, name, phone, active, created_at').order('created_at', { ascending: true }),
-    sb.from('site_managers').select('*').order('created_at', { ascending: true }),
-    sb.from('workers').select('*').order('created_at', { ascending: true }),
-    sb.from('equipment').select('*').order('created_at', { ascending: true }),
-    sb.from('daily_logs').select('*').order('log_date', { ascending: false }),
-    sb.from('daily_log_workers').select('*').order('created_at', { ascending: true }),
-    sb.from('daily_log_equipment').select('*').order('created_at', { ascending: true }),
-    sb.from('expense_receipts').select('*').order('created_at', { ascending: true }),
-    sb.from('safety_items').select('*').order('created_at', { ascending: false }),
-    sb.from('labor_contracts').select('*').order('signed_at', { ascending: false }),
-  ];
-  const res = await Promise.all(qs);
-  const keys = ['sites', 'members', 'siteManagers', 'workers', 'equipment', 'dailyLogs', 'logWorkers', 'logEquipment', 'receipts', 'safetyItems', 'laborContracts'];
-  const next = emptyData();
-  for (let i = 0; i < res.length; i++) {
-    if (res[i].error) throw new Error(errorText(res[i].error));
-    next[keys[i]] = res[i].data || [];
+// 서버는 한 번에 정해진 줄 수(기본 1,000줄)까지만 보낸다. 전체 줄 수를 함께 받아 다 올 때까지 이어서 불러온다.
+// 같은 시각에 저장된 줄이 페이지 사이에서 빠지거나 겹치지 않도록 고유 번호(key)를 두 번째 정렬 기준으로 쓴다.
+const PAGE = 1000;
+export async function fetchAllRows(table, cols, orderCol, ascending, client = sb, key = 'id') {
+  const page = from => client.from(table).select(cols, { count: 'exact' })
+    .order(orderCol, { ascending }).order(key, { ascending: true }).range(from, from + PAGE - 1);
+  const rows = []; const seen = new Set();
+  for (;;) {
+    const { data, error, count } = await page(rows.length);
+    if (error) {
+      if (rows.length && (error.code === 'PGRST103' || /range not satisfiable/i.test(error.message || ''))) break; // 불러오는 사이 줄이 지워진 경우
+      throw new Error(errorText(error));
+    }
+    let added = 0;
+    for (const r of data || []) if (!seen.has(r[key])) { seen.add(r[key]); rows.push(r); added++; }
+    if (!added || count == null || rows.length >= count) break;
   }
+  return rows;
+}
+
+export async function loadAll() {
+  const list = [
+    ['sites', 'sites', '*', 'created_at', true],
+    ['members', 'company_members', 'id, company_id, user_id, role, name, phone, active, created_at', 'created_at', true],
+    ['siteManagers', 'site_managers', '*', 'created_at', true],
+    ['workers', 'workers', '*', 'created_at', true],
+    ['equipment', 'equipment', '*', 'created_at', true],
+    ['dailyLogs', 'daily_logs', '*', 'log_date', false],
+    ['logWorkers', 'daily_log_workers', '*', 'created_at', true],
+    ['logEquipment', 'daily_log_equipment', '*', 'created_at', true],
+    ['receipts', 'expense_receipts', '*', 'created_at', true],
+    ['safetyItems', 'safety_items', '*', 'created_at', false],
+    ['laborContracts', 'labor_contracts', '*', 'signed_at', false],
+  ];
+  const [finance, ...res] = await Promise.all([
+    fetchAllRows('site_finance', 'site_id, amount', 'created_at', true, sb, 'site_id'),
+    ...list.map(([, table, cols, by, asc]) => fetchAllRows(table, cols, by, asc)),
+  ]);
+  const next = emptyData();
+  list.forEach(([key], i) => { next[key] = res[i]; });
+  // 도급금액은 본사·대표만 읽을 수 있는 표에 따로 있다. 소장에게는 서버가 한 줄도 보내지 않는다.
+  const amounts = new Map(finance.map(f => [f.site_id, Number(f.amount) || 0]));
+  for (const s of next.sites) s.amount = amounts.get(s.id) || 0;
   S.data = next;
   S.ready = true;
   return next;

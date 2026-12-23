@@ -141,7 +141,7 @@ export async function reloadNow() {
 
 /* ===================== Realtime ===================== */
 
-const RT_TABLES = ['companies', 'company_members', 'sites', 'site_managers', 'workers', 'equipment',
+const RT_TABLES = ['companies', 'company_members', 'sites', 'site_finance', 'site_managers', 'workers', 'equipment',
   'daily_logs', 'daily_log_workers', 'daily_log_equipment', 'expense_receipts', 'safety_items', 'labor_contracts'];
 
 export function stopRealtime() {
