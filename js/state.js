@@ -15,10 +15,15 @@ export const emptyData = () => ({
   laborContracts: [],
   vendors: [], subs: [], subChanges: [], subClaims: [], subPays: [], subFiles: [],  // 거래처·외주 계약 (본사·대표)
   subSum: [],                                                   // 소장용: 업체별 계약금액·지급액만
+  materials: [], extraWorks: [], rentals: [], costPays: [], costDues: [],           // 현장 원가 (본사·대표. 소장은 담당 현장 rentals 만)
+  refunds: [],                                                  // 소장용: 본사가 돌려준 선지급 경비
 });
 
 // 공무·정산 > 협력업체(외주) 화면의 입력 상태
 export const emptySub = () => ({ site: '', open: false, form: {}, file: null, ven: {}, venOpen: false, q: '' });
+
+// 공무·정산 > 현장 원가 화면의 입력 상태
+export const emptyCost = () => ({ site: '', P: '', det: 'lab', open: {}, mat: {}, matEdit: '', rent: {}, rentEdit: '', chg: {}, chgEdit: '', carrySite: '' });
 
 export const S = {
   session: null,
@@ -35,6 +40,7 @@ export const S = {
   labor: { month: today().slice(0, 7), site: '', cs: '' },
   gongmu: { site: '', tab: 'safe' },
   sub: emptySub(),
+  cost: emptyCost(),
   report: { month: today().slice(0, 7), site: '' },
   masters: { sub: 'sites', workerSite: '', equipSite: '' },
   memo: {},                                                     // 확인 탭 수정 요청 사유

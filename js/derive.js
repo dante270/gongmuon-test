@@ -2,6 +2,7 @@
 import { S } from './state.js';
 import { sortBy, today, dayDiff, dshort, monthEnd, prevMonth, workDays } from './util.js';
 import { safeDocsFor, WBS_TPL } from './config.js';
+import { live, monthCost, siteOutlook, CHG_DONE } from './cost.js';
 
 export const isHQ = () => !!(S.membership && S.membership.role === 'hq');
 export const isExec = () => !!(S.membership && S.membership.role === 'exec');   // 대표 · 보기 전용(읽기만)
@@ -133,27 +134,7 @@ export const man = n => {
   return n >= 1e8 ? (Math.round(n / 1e6) / 100) + '억\u00a0원' : n >= 1e4 ? Math.round(n / 1e4).toLocaleString('ko-KR') + '만\u00a0원' : n.toLocaleString('ko-KR') + '원';
 };
 
-// 작업일보(출역·장비·경비 영수증) 기준 비용 집계 — 반려 경비 제외. pred(log) 판정
-// (원가 초과 판정은 외주비·보험료·기타 경비까지 원가가 갖춰진 뒤 다시 넣는다)
-export function costOf(pred) {
-  let lab = 0, eq = 0, ex = 0, conf = 0, g = 0;
-  const inMonth = {};
-  for (const l of S.data.dailyLogs) {
-    if (l.is_off || !pred(l)) continue;
-    const t = logTotals(l.id);
-    lab += t.labor; eq += t.equip; g += t.gongsu;
-    if (l.status === 'confirmed') conf += t.labor;
-    inMonth[l.id] = true;
-  }
-  for (const r of S.data.receipts) {
-    if (r.status === 'rej' || !inMonth[r.daily_log_id]) continue;
-    ex += Number(r.amount) || 0;
-  }
-  return { lab, eq, ex, conf, g, tot: lab + eq + ex };
-}
-
-// 본사 챙길 일 (건축주·발주처·대외): 준공 지연, 준공일, 착공 지연, 공사 중지.
-// 원가 초과 판정은 뺐습니다(원가 항목 정리 후 재도입).
+// 대표가 챙길 일 (건축주·발주처·대외): 준공 지연, 준공일, 착공 지연, 공사 중지, 추가공사 협의, 적자 예상·낮은 이익률.
 export function ceoIssues(sid, s) {
   const t = today(), out = [];
   if (s.status === '준공') return out;
@@ -173,6 +154,11 @@ export function ceoIssues(sid, s) {
     else if (r <= 30) out.push(['bad', '준공 D-' + r + ' (' + dshort(s.end_date) + ')' + (pr ? ' · 공정 ' + pr.p + '%' : '')]);
     else if (r <= 60) out.push(['warn', '준공 D-' + r + ' (' + dshort(s.end_date) + ')' + (pr ? ' · 공정 ' + pr.p + '%' : '')]);
   }
+  for (const x of S.data.extraWorks) if (live(x) && x.site_id === sid && !CHG_DONE.includes(x.status)) out.push(['warn', '추가공사·설계변경 협의 중 · ' + x.title + (Number(x.est_amt) ? ' (' + man(x.est_amt) + ')' : '')]);
+  // 손익 신호: 소장 화면에는 본사가 "보이기"로 정한 현장만
+  const o = siteOutlook(sid);
+  if (o && o.rev && o.est < 0) out.push(['bad', '적자 예상 · 예상 남는 금액 ' + man(o.est) + ' (직영 잔여 공사비 반영 전)']);
+  else if (o && o.rev && o.rate < 5) out.push(['warn', '이익률 낮음 · 예상 ' + o.rate + '% (직영 잔여 공사비 반영 전)']);
   return out.sort((a, b) => (a[0] === 'bad' ? 0 : 1) - (b[0] === 'bad' ? 0 : 1));
 }
 
@@ -189,29 +175,24 @@ export function siteCardData(sid, s) {
   const t = today(), m = t.slice(0, 7);
   const iss = ceoIssues(sid, s);
   const sig = iss.some(x => x[0] === 'bad') ? ['bad', '위험'] : iss.length ? ['warn', '주의'] : ['ok', '정상'];
-  const mc = costOf(l => l.site_id === sid && String(l.log_date || '').startsWith(m));
-  const all = costOf(l => l.site_id === sid);
-  return { sid, s, iss, sig, mc, all, a: logBySiteDate(sid, t), pr: latestProg(sid), el: elapsedPct(s, t), ops: opsCount(sid) };
+  return { sid, s, iss, sig, mc: monthCost(m, sid), a: logBySiteDate(sid, t), pr: latestProg(sid), el: elapsedPct(s, t), ops: opsCount(sid) };
 }
 
 export const siteWho = sid => { const ms = managersOfSite(sid); return ms.length ? ms.map(x => x.member.name + ' 소장').join(', ') : '소장 미지정'; };
 export const siteWhoPh = sid => managersOfSite(sid).map(x => x.member.phone).filter(Boolean).join(', ');
 
-/* ===================== 대표 요약용 월별 투입비 (2026-12-21 3단계) =====================
-   투입비 = 노무비 + 장비비(일대) + 현장 경비(반려 제외) — costOf 기준.
-   · 지난달까지: 실적 · 이번 달: 1~오늘 실적(월말 환산 = 실적 ÷ 지난 작업일 × 이 달 작업일)
+/* ===================== 대표 요약용 월별 투입비 (계산은 cost.js — '현장 원가'와 같은 숫자) =====================
+   · 지난달까지: 실적 · 이번 달: 노무·장비·경비만 작업일로 월말 환산하고 자재비·외주비는 지금까지 금액 그대로 더한다
    · 익월: 직전 3개월(이번 달은 월말 환산) 중 기록 있는 달의 월평균 */
-export function monthVal(mm, pred) {
-  const t = today(), cm = t.slice(0, 7);
-  const f = pred || (() => true);
-  const a = costOf(l => String(l.log_date || '').startsWith(mm) && f(l)).tot;
-  if (mm < cm) return a;
+export function monthVal(mm) {
+  const t = today(), cm = t.slice(0, 7), a = monthCost(mm), dir = a.lab + a.eq + a.ex;
+  if (mm < cm) return a.tot;
   if (mm > cm) return null;
   const e = workDays(mm + '-01', t), all = workDays(mm + '-01', mm + '-' + monthEnd(mm));
-  return e ? a / e * all : a;
+  return (e ? dir / e * all : dir) + a.mat + a.out;
 }
-export function forecastM(mm, pred) {
+export function forecastM(mm) {
   const v = []; let k = prevMonth(mm);
-  for (let i = 0; i < 3; i++, k = prevMonth(k)) { const x = monthVal(k, pred); if (x) v.push(x); }
+  for (let i = 0; i < 3; i++, k = prevMonth(k)) { const x = monthVal(k); if (x) v.push(x); }
   return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0;
 }

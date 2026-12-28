@@ -72,17 +72,15 @@ export async function loadAll() {
     ['laborContracts', 'labor_contracts', '*', 'signed_at', false],
   ];
   const next = emptyData();
-  const [finance, priv, epriv, , ...res] = await Promise.all([
-    fetchAllRows('site_finance', 'site_id, amount', 'created_at', true, sb, 'site_id'),
+  const [priv, epriv, , , ...res] = await Promise.all([
     fetchAllRows('worker_private', 'worker_id, birth, phone, addr, bank, acct, holder', 'created_at', true, sb, 'worker_id'),
     fetchAllRows('equipment_private', 'equipment_id, ceo, vphone, account, op_phone, op_birth', 'created_at', true, sb, 'equipment_id'),
     loadSubs(next),
+    loadCosts(next),
     ...list.map(([, table, cols, by, asc]) => fetchAllRows(table, cols, by, asc)),
   ]);
   list.forEach(([key], i) => { next[key] = res[i]; });
-  // 도급금액은 본사·대표만 읽을 수 있는 표에 따로 있다. 소장에게는 서버가 한 줄도 보내지 않는다.
-  const amounts = new Map(finance.map(f => [f.site_id, Number(f.amount) || 0]));
-  for (const s of next.sites) s.amount = amounts.get(s.id) || 0;
+  applyFinance(next);
   // 근로자 개인정보도 따로 있다. 소장은 자기 현장에 소속되거나 출역한 근로자 것만 받는다.
   const privs = new Map(priv.map(({ worker_id, ...p }) => [worker_id, p]));
   const none = { birth: null, phone: null, addr: null, bank: null, acct: null, holder: null };
@@ -110,6 +108,48 @@ export async function loadSubs(target = S.data) {
   const res = await Promise.all(list.map(([, t]) => fetchAllRows(t, '*', 'created_at', true)));
   list.forEach(([key], i) => { target[key] = res[i]; });
 }
+
+/* ===================== 현장 원가 ===================== */
+
+// 도급금액·이월은 본사·대표만 읽을 수 있는 표(site_finance)에 따로 있다. 소장에게는 본사가 "보이기"로 정한 현장의 숫자만 서버가 계산해서 보낸다.
+export async function loadCosts(target = S.data) {
+  const rentals = fetchAllRows('equipment_rentals', '*', 'created_at', true);
+  if (S.membership && S.membership.role === 'manager') {
+    const [r, o, f] = await Promise.all([rentals, sb.rpc('my_site_outlook'), sb.rpc('my_refunds')]);
+    if (o.error || f.error) throw new Error(errorText(o.error || f.error));
+    target.rentals = r; target.outlook = o.data || []; target.refunds = f.data || [];
+  } else {
+    const list = [['materials', 'materials'], ['extraWorks', 'extra_works'], ['costPays', 'cost_payments'], ['costDues', 'cost_dues']];
+    const [r, fin, ...res] = await Promise.all([rentals, fetchAllRows('site_finance', '*', 'created_at', true, sb, 'site_id'), ...list.map(([, t]) => fetchAllRows(t, '*', 'created_at', true))]);
+    target.rentals = r; target.finance = fin;
+    list.forEach(([key], i) => { target[key] = res[i]; });
+  }
+}
+// 현장마다 도급금액(amount)·이월(carry)·보이기(show_pl)·소장용 숫자(outlook)를 붙인다.
+export function applyFinance(target = S.data) {
+  const F = new Map((target.finance || []).map(f => [f.site_id, f])), O = new Map((target.outlook || []).map(o => [o.site_id, o]));
+  const n = v => Number(v) || 0;
+  for (const s of target.sites) {
+    const f = F.get(s.id), o = O.get(s.id), c = f || o;
+    s.amount = f ? n(f.amount) : 0;
+    s.show_pl = !!(f && f.show_pl);
+    s.carry = c ? { lab: n(c.carry_lab), eq: n(c.carry_eq), ex: n(c.carry_ex), mat: n(c.carry_mat), until: c.carry_until || '' } : null;
+    s.outlook = o ? { rev: n(o.rev), cost: n(o.cost), outLeft: n(o.out_left) } : null;
+  }
+}
+
+export async function updateFinance(siteId, patch) {
+  const { data, error } = await sb.from('site_finance').update(patch).eq('site_id', siteId).select('site_id');
+  if (error) return { ok: false, message: '저장하지 못했습니다: ' + errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 저장하지 못했습니다.' };
+  return { ok: true };
+}
+
+const rpcRun = async (name, args, fail) => { const { data, error } = await sb.rpc(name, args); return error ? { ok: false, message: fail + errorText(error) } : { ok: true, id: data }; };
+export const createMaterial = row => rpcRun('create_material', { p: row }, '자재비를 저장하지 못했습니다: ');
+export const setCostDue = (site, key, due) => rpcRun('set_cost_due', { p_site: site, p_key: key, p_due: due }, '결제 예정일을 저장하지 못했습니다: ');
+// 지급 처리: 화면에 보이던 금액(before)과 서버가 다르면 서버가 멈춘다 (두 번 지급 방지)
+export const recordPayment = p => rpcRun('record_cost_payment', { p_site: p.site, p_kind: p.kind, p_month: p.month || null, p_vendor: p.vendor || null, p_ref: p.ref || null, p_amount: p.amount, p_paid_before: p.before || 0, p_on: today() }, '지급 처리하지 못했습니다: ');
 
 const subError = (error, table) => (error.code === '23505' && table === 'vendors' ? '같은 상호나 사업자번호로 이미 등록된 거래처가 있습니다.' : errorText(error));
 

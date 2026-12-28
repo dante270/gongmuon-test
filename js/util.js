@@ -65,6 +65,9 @@ export function flash(msg, kind) {
   flash.t = setTimeout(() => { if (c.dataset.k === 'flash') { c.hidden = true; c.dataset.k = ''; } }, (kind === 'bad' || kind === 'warn') ? 8000 : 4500);
 }
 
+// 업체 이름 비교용 (서버의 vendor_key 와 같은 규칙): (주)·주식회사·띄어쓰기를 빼고 비교한다.
+export const venKey = s => String(s || '').replace(/주식회사|\(주\)|㈜|\(유\)|\s/g, '').toLowerCase() || String(s || '').trim().toLowerCase();
+
 export const chips = list => list.filter(x => x && x[1] != null && x[1] !== '').map(([k, t]) => el('span', { class: 'chip ' + (k || '') }, t));
 export const td = (v, cls) => el('td', { class: cls || null }, v);
 export function table(head, rows, foot, numCols) {
