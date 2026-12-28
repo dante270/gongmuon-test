@@ -111,10 +111,10 @@ export function moneyInput(props) {
   return i;
 }
 
-// 파일 이름을 Storage 경로에 안전하게 쓸 수 있게 정리
+// 파일 이름을 Storage 경로에 안전하게 쓸 수 있게 정리 (한글은 경로에 쓸 수 없어 밑줄로 바꾼다. 원래 이름은 표에 따로 저장)
 export function safeFileName(name) {
   const base = String(name || 'file').split(/[\\/]/).pop();
-  const cleaned = base.replace(/[^\w.\-가-힣()\[\] ]+/g, '_').replace(/\s+/g, '_').slice(0, 80);
+  const cleaned = base.replace(/[^\w.\-]+/g, '_').slice(-80);
   return cleaned || 'file';
 }
 

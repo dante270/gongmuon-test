@@ -48,4 +48,5 @@ export const BUCKET = {
   extra: 'extra-works',
   signatures: 'signatures',
   workerDocs: 'worker-docs',
+  subs: 'sub-contracts',                                        // {company_id}/{site_id}/{contract_id}/... 본사·대표만
 };

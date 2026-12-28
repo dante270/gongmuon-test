@@ -13,7 +13,12 @@ export const emptyData = () => ({
   receipts: [],
   safetyItems: [],
   laborContracts: [],
+  vendors: [], subs: [], subChanges: [], subClaims: [], subPays: [], subFiles: [],  // 거래처·외주 계약 (본사·대표)
+  subSum: [],                                                   // 소장용: 업체별 계약금액·지급액만
 });
+
+// 공무·정산 > 협력업체(외주) 화면의 입력 상태
+export const emptySub = () => ({ site: '', open: false, form: {}, file: null, ven: {}, venOpen: false, q: '' });
 
 export const S = {
   session: null,
@@ -28,7 +33,8 @@ export const S = {
   ceoM: '',                                                     // 대표 요약 · 월별 투입비 검색월
   input: { site: '', date: today(), draft: null, dirty: false, showW: false, showE: false },
   labor: { month: today().slice(0, 7), site: '', cs: '' },
-  gongmu: { site: '' },
+  gongmu: { site: '', tab: 'safe' },
+  sub: emptySub(),
   report: { month: today().slice(0, 7), site: '' },
   masters: { sub: 'sites', workerSite: '', equipSite: '' },
   memo: {},                                                     // 확인 탭 수정 요청 사유

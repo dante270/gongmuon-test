@@ -71,12 +71,14 @@ export async function loadAll() {
     ['safetyItems', 'safety_items', '*', 'created_at', false],
     ['laborContracts', 'labor_contracts', '*', 'signed_at', false],
   ];
-  const [finance, priv, ...res] = await Promise.all([
+  const next = emptyData();
+  const [finance, priv, epriv, , ...res] = await Promise.all([
     fetchAllRows('site_finance', 'site_id, amount', 'created_at', true, sb, 'site_id'),
     fetchAllRows('worker_private', 'worker_id, birth, phone, addr, bank, acct, holder', 'created_at', true, sb, 'worker_id'),
+    fetchAllRows('equipment_private', 'equipment_id, ceo, vphone, account, op_phone, op_birth', 'created_at', true, sb, 'equipment_id'),
+    loadSubs(next),
     ...list.map(([, table, cols, by, asc]) => fetchAllRows(table, cols, by, asc)),
   ]);
-  const next = emptyData();
   list.forEach(([key], i) => { next[key] = res[i]; });
   // 도급금액은 본사·대표만 읽을 수 있는 표에 따로 있다. 소장에게는 서버가 한 줄도 보내지 않는다.
   const amounts = new Map(finance.map(f => [f.site_id, Number(f.amount) || 0]));
@@ -85,16 +87,83 @@ export async function loadAll() {
   const privs = new Map(priv.map(({ worker_id, ...p }) => [worker_id, p]));
   const none = { birth: null, phone: null, addr: null, bank: null, acct: null, holder: null };
   for (const w of next.workers) Object.assign(w, privs.get(w.id) || none);
+  // 장비 업체 계좌·운전원 연락처도 같은 방식이다.
+  const eprivs = new Map(epriv.map(({ equipment_id, ...p }) => [equipment_id, p]));
+  const enone = { ceo: null, vphone: null, account: null, op_phone: null, op_birth: null };
+  for (const q of next.equipment) Object.assign(q, eprivs.get(q.id) || enone);
   S.data = next;
   S.ready = true;
   return next;
 }
 
-/* ===================== 근로자 등록 ===================== */
+/* ===================== 거래처 · 외주 계약 ===================== */
+
+// 본사·대표는 계약 자료 전체, 소장은 담당 현장의 업체별 계약금액·지급액만 받는다. 저장 뒤에는 이 부분만 다시 불러온다.
+export async function loadSubs(target = S.data) {
+  if (S.membership && S.membership.role === 'manager') {
+    const { data, error } = await sb.rpc('my_sub_summary');
+    if (error) throw new Error(errorText(error));
+    target.subSum = data || [];
+    return;
+  }
+  const list = [['vendors', 'vendors'], ['subs', 'sub_contracts'], ['subChanges', 'sub_changes'], ['subClaims', 'sub_claims'], ['subPays', 'sub_payments'], ['subFiles', 'sub_files']];
+  const res = await Promise.all(list.map(([, t]) => fetchAllRows(t, '*', 'created_at', true)));
+  list.forEach(([key], i) => { target[key] = res[i]; });
+}
+
+const subError = (error, table) => (error.code === '23505' && table === 'vendors' ? '같은 상호나 사업자번호로 이미 등록된 거래처가 있습니다.' : errorText(error));
+
+export async function insertRow(table, row) {
+  const { data, error } = await sb.from(table).insert(row).select('id');
+  if (error) return { ok: false, message: '저장하지 못했습니다: ' + subError(error, table) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 저장하지 못했습니다.' };
+  return { ok: true, id: data[0].id };
+}
+
+export async function updateRow(table, id, patch) {
+  const { data, error } = await sb.from(table).update(patch).eq('id', id).select('id');
+  if (error) return { ok: false, message: '저장하지 못했습니다: ' + subError(error, table) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 저장하지 못했습니다.' };
+  return { ok: true };
+}
+
+// 계약서 원본을 비공개 sub-contracts 버킷 {company_id}/{site_id}/{contract_id}/ 에 새 파일로 보관한다.
+export async function uploadSubFile(contract, file) {
+  const path = `${contract.company_id}/${contract.site_id}/${contract.id}/${Date.now()}_${safeFileName(file.name)}`;
+  const up = await sb.storage.from(BUCKET.subs).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+  if (up.error) return { ok: false, message: '계약서 파일을 올리지 못했습니다: ' + errorText(up.error) };
+  const res = await insertRow('sub_files', { contract_id: contract.id, path, name: file.name });
+  if (!res.ok) await removeObjects(BUCKET.subs, [path]);
+  return res;
+}
+
+// 외주 계약 등록. 명부에 없는 업체는 서버가 함께 등록한다. 계약은 저장됐는데 파일만 실패하면 saved 로 알린다.
+export async function createSubContract(row, file) {
+  const { data, error } = await sb.rpc('create_sub_contract', { p: row });
+  if (error) return { ok: false, message: '외주 계약을 저장하지 못했습니다: ' + errorText(error) };
+  if (file) {
+    const up = await uploadSubFile({ id: data, company_id: row.company_id, site_id: row.site_id }, file);
+    if (!up.ok) return { ok: false, saved: true, message: '계약은 저장했지만 계약서 파일은 빠졌습니다. 계약을 열어 다시 올려 주세요. (' + up.message + ')' };
+  }
+  return { ok: true, id: data };
+}
+
+export async function addSubChange(contractId, before, after, on, reason) {
+  const { error } = await sb.rpc('add_sub_change', { p_contract: contractId, p_before: before, p_after: after, p_on: on, p_reason: reason });
+  return error ? { ok: false, message: '변경계약을 저장하지 못했습니다: ' + errorText(error) } : { ok: true };
+}
+
+/* ===================== 근로자 · 장비 등록 ===================== */
 
 // 명부(workers)와 개인정보(worker_private)를 서버에서 한 번에 저장한다.
 export async function createWorker(payload) {
   const { data, error } = await sb.rpc('create_worker', { p: payload });
+  if (error) return { ok: false, message: errorText(error) };
+  return { ok: true, id: data };
+}
+
+export async function createEquipment(payload) {
+  const { data, error } = await sb.rpc('create_equipment', { p: payload });
   if (error) return { ok: false, message: errorText(error) };
   return { ok: true, id: data };
 }

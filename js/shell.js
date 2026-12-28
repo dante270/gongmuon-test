@@ -1,5 +1,5 @@
 // 앱 셸 — 로그인 상태 진입, 헤더·탭·렌더링·데이터 새로고침·Realtime
-import { S, emptyData } from './state.js';
+import { S, emptyData, emptySub } from './state.js';
 import { sb } from './client.js';
 import { loadAll, fetchMemberships, fetchCompany } from './data.js';
 import { el, $, flash, today } from './util.js';
@@ -141,8 +141,9 @@ export async function reloadNow() {
 
 /* ===================== Realtime ===================== */
 
-const RT_TABLES = ['companies', 'company_members', 'sites', 'site_finance', 'site_managers', 'workers', 'worker_private', 'equipment',
-  'daily_logs', 'daily_log_workers', 'daily_log_equipment', 'expense_receipts', 'safety_items', 'labor_contracts'];
+const RT_TABLES = ['companies', 'company_members', 'sites', 'site_finance', 'site_managers', 'workers', 'worker_private', 'equipment', 'equipment_private',
+  'daily_logs', 'daily_log_workers', 'daily_log_equipment', 'expense_receipts', 'safety_items', 'labor_contracts',
+  'vendors', 'sub_contracts', 'sub_changes', 'sub_claims', 'sub_payments', 'sub_files'];
 
 export function stopRealtime() {
   if (S.stopRealtime) { try { S.stopRealtime(); } catch (e) { /* */ } S.stopRealtime = null; }
@@ -224,7 +225,8 @@ export async function doLogout() {
   S.tab = 'check'; S.memo = {}; S.csite = ''; S.ceoM = '';
   S.input = { site: '', date: today(), draft: null, dirty: false, showW: false, showE: false };
   S.labor = { month: today().slice(0, 7), site: '', cs: '' };
-  S.gongmu = { site: '' };
+  S.gongmu = { site: '', tab: 'safe' };
+  S.sub = emptySub();
   S.report = { month: today().slice(0, 7), site: '' };
   S.masters = { sub: 'sites', workerSite: '', equipSite: '' };
   S.realtime = 'connecting';
