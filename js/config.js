@@ -35,9 +35,24 @@ export const SITE_STATUS = ['준비', '진행', '휴면', '준공'];
 export const WBS_TPL = [['가설·토공', 5], ['기초', 10], ['골조', 35], ['마감', 30], ['설비·전기', 15], ['외부·부대', 5]];
 
 // 일용근로자 근로계약서 (근로기준법 §17·§48·§55·§56·§60) — 2026-12-22 법적 보완
-export const CONTRACT_TERMS_VERSION = '2026-12-22';
-// 2026년 적용 최저임금 — 고용노동부 고시 제2025-47호 (2026-01-01~2026-12-31): 시간급 10,320원 · 월 환산 2,156,880원(209시간)
-export const MIN_WAGE = { year: 2026, hourly: 10320, monthly: 2156880 };
+export const CONTRACT_TERMS_VERSION = '2026-12-28';
+// 연도별 최저임금(시간급·월 209시간 환산)과 근로자 부담 보험요율(%) — 해마다 12월에 다음 해 줄을 추가합니다.
+//  2026: 고용노동부 고시 제2025-47호 · 2027: 고용노동부 2026-08-05 고시
+export const LABOR_RATES = {
+  2026: { hourly: 10320, monthly: 2156880, pension: '4.75', health: '3.595', employ: '0.9' },
+  2027: { hourly: 10700, monthly: 2236300, pension: '5.0', health: '3.595', employ: '0.9' },
+};
+// 계약하는 달('YYYY-MM')이 속한 해의 값. 등록되지 않은 해는 가장 가까운 해의 값을 쓰고 known=false 로 알린다.
+export function ratesFor(month) {
+  const y = Number(String(month || '').slice(0, 4)) || new Date().getFullYear();
+  const years = Object.keys(LABOR_RATES).map(Number);
+  const use = LABOR_RATES[y] ? y : years.reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a));
+  return { year: use, known: use === y, ...LABOR_RATES[use] };
+}
+// 이전 화면 파일이 브라우저에 남아 있는 동안의 호환용 (contracts.js 교체 뒤에는 쓰지 않음)
+export const MIN_WAGE = { year: 2026, ...LABOR_RATES[2026] };
+// 이용약관·개인정보처리방침 버전 — 내용을 바꿔 다시 동의를 받아야 할 때만 올립니다.
+export const TERMS_VERSION = '2026-12-28';
 // 회사 공수 기준 (출역·작업일보의 야근 1.5 · 철야 2.0과 같은 기준)
 export const WORK_MULT = { overtime: 1.5, night: 2.0 };
 
