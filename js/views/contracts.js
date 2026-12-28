@@ -4,7 +4,7 @@
 import { S } from '../state.js';
 import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today } from '../util.js';
 import { mySites, siteById, siteName, logWorkersOf, roleLabel } from '../derive.js';
-import { MIN_WAGE, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET } from '../config.js';
+import { ratesFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET } from '../config.js';
 import { getSignedUrl, saveLaborContract, setContractDelivery } from '../data.js';
 import { render, reloadNow } from '../shell.js';
 
@@ -19,7 +19,7 @@ export const CONTRACT_HOLI_LINES = [
 
 export const CONTRACT_PAYSLIP_TEXT = '임금을 지급할 때마다 임금의 구성항목·계산방법, 공제 내역, 임금 지급일, 임금 총액을 적은 임금명세서를 서면 또는 전자문서로 교부합니다(근로기준법 §48② · 위반 시 500만 원 이하 과태료).';
 
-export function contractDeductLines(daily) {
+export function contractDeductLines(daily, rate) {
   const w = Math.round(Number(daily) || 0);
   const tax = w > 150000 ? Math.round((w - 150000) * 0.027) : 0;
   const local = w > 150000 ? Math.round(tax * 0.1) : 0;
@@ -28,7 +28,7 @@ export function contractDeductLines(daily) {
     : (w > 0 ? ' (일급 150,000원 이하는 소득세 0원)' : '');
   return [
     '소득세·지방소득세(소득세법): 일용근로소득은 (일급 − 150,000원) × 6% × 45%(실효 2.7%)를 원천징수하고, 지방소득세는 소득세의 10%입니다. 1일 원천징수 소득세가 1,000원 미만이면 소액부징수로 0원입니다.' + ex,
-    '4대보험: 산재보험은 사업주 전액 부담(근로자 공제 없음). 고용보험은 일용근로자도 적용되어 실업급여 보험료(2026년 1.8%)의 1/2인 0.9%를 근로자가 부담합니다. 국민연금(근로자 4.75%)·건강보험(근로자 3.595%)은 1개월 이상 계속 근로하며 월 8일(국민연금) 또는 월 60시간(건강보험) 등 적용 요건을 충족할 때 직장가입자로 근로자 부담분이 발생합니다. ※ 요율은 2026년 기준이며 법령·고시에 따라 달라질 수 있습니다.',
+    '4대보험: 산재보험은 사업주 전액 부담(근로자 공제 없음). 고용보험은 일용근로자도 적용되어 실업급여 보험료의 1/2인 ' + rate.employ + '%를 근로자가 부담합니다. 국민연금(근로자 ' + rate.pension + '%)·건강보험(근로자 ' + rate.health + '%)은 1개월 이상 계속 근로하며 월 8일(국민연금) 또는 월 60시간(건강보험) 등 적용 요건을 충족할 때 직장가입자로 근로자 부담분이 발생합니다. ※ 요율은 ' + rate.year + '년 기준이며 법령·고시에 따라 달라질 수 있습니다.',
     '공제한 금액과 내역은 임금 지급 시 임금명세서에 적어 교부합니다.',
   ];
 }
@@ -43,8 +43,9 @@ export function calcWage(daily, opts) {
   const w = Math.max(0, Math.round(Number(daily) || 0));
   const h = Math.max(1, Math.min(24, Number(opts && opts.hours) || 8));
   const included = !!(opts && opts.weeklyIncluded);
-  const mh = MIN_WAGE.hourly;
-  if (!w) return { w, h, included, hourly: 0, base: 0, weekly: 0, weeklySeparate: 0, pct: 0, ok: false, minDaily: 0 };
+  const rate = ratesFor(opts && opts.month);
+  const mh = rate.hourly;
+  if (!w) return { rate, w, h, included, hourly: 0, base: 0, weekly: 0, weeklySeparate: 0, pct: 0, ok: false, minDaily: 0 };
   let hourly, base, weekly;
   if (included) {
     hourly = Math.round(w / (h * 1.2));
@@ -56,7 +57,7 @@ export function calcWage(daily, opts) {
     weekly = 0;
   }
   return {
-    w, h, included, hourly, base, weekly,
+    rate, w, h, included, hourly, base, weekly,
     weeklySeparate: included ? 0 : hourly * h,
     pct: Math.round(hourly / mh * 1000) / 10,
     ok: hourly >= mh,
@@ -77,7 +78,7 @@ function breakdownLines(c) {
   lines.push(el('div', null, el('b', null, '④ 연장·야간 가산'), ' = 야근 1.5공수(연장 150%) · 철야 2.0공수(연장+야간 중첩 200%) 기준'));
   lines.push(el('div', null,
     el('span', { class: 'chip ' + (c.ok ? 'ok' : 'bad'), id: 'lc-minwage-chip' }, c.ok ? ('최저임금 이상 · ' + c.pct + '%') : ('최저임금 미달 · ' + c.pct + '%')),
-    ' 2026년 최저임금 ' + num(MIN_WAGE.hourly) + '원/시간 대비 ' + (c.ok ? '충족 (' + c.pct + '%)' : '미달 — 최소 일급 ' + num(c.minDaily) + '원')));
+    ' ' + c.rate.year + '년 최저임금 ' + num(c.rate.hourly) + '원/시간 대비 ' + (c.ok ? '충족 (' + c.pct + '%)' : '미달 — 최소 일급 ' + num(c.minDaily) + '원')));
   return lines;
 }
 
@@ -149,11 +150,11 @@ export function openContractModal(worker, month, siteId, existing) {
 
   const bdBox = el('div', { class: 'bd', id: 'lc-breakdown' });
   const dedBox = el('div', { class: 'bd', id: 'lc-deduct' });
-  const calcNow = () => calcWage(unc(wageInp.value), { hours: Number(hoursInp.value) || 8, weeklyIncluded: weeklySel.value === 'inc' });
+  const calcNow = () => calcWage(unc(wageInp.value), { hours: Number(hoursInp.value) || 8, weeklyIncluded: weeklySel.value === 'inc', month });
   const refreshCalc = () => {
     const c = calcNow();
     fillBox(bdBox, breakdownLines(c));
-    fillBox(dedBox, contractDeductLines(c.w).map(t => el('div', null, t)));
+    fillBox(dedBox, contractDeductLines(c.w, c.rate).map(t => el('div', null, t)));
   };
   wageInp.addEventListener('input', refreshCalc);
   wageInp.addEventListener('change', refreshCalc);
@@ -224,7 +225,8 @@ export function openContractModal(worker, month, siteId, existing) {
     need(wageInp, '일당'); need(paydayInp, '임금 지급일');
     if (miss.length) { flash('필수 기재 사항이 비어 있습니다: ' + miss.join(', '), 'warn'); const f = doc.querySelector('.miss'); if (f) { try { f.scrollIntoView({ block: 'center' }); if (f.focus) f.focus(); } catch (e) { /* */ } } return; }
     const c = calcNow();
-    if (!c.ok) { flash('최저임금(' + num(MIN_WAGE.hourly) + '원/시간, 2026년)에 미달하는 계약은 저장할 수 없습니다. 일당을 올려 주세요.', 'bad'); wageInp.classList.add('miss'); return; }
+    if (!c.rate.known) { flash(month.slice(0, 4) + '년 최저임금이 아직 등록되지 않아 계약서를 저장할 수 없습니다. 공무온에 문의해 주세요.', 'bad'); return; }
+    if (!c.ok) { flash('최저임금(' + num(c.rate.hourly) + '원/시간, ' + c.rate.year + '년)에 미달하는 계약은 저장할 수 없습니다. 일당을 올려 주세요.', 'bad'); wageInp.classList.add('miss'); return; }
     if (!sp.has()) { flash('근로자 서명란에 서명을 받아 주세요.', 'warn'); return; }
     if (!ident.checked) { flash('서명자가 위 근로자 본인임을 확인해 주세요.', 'warn'); return; }
     if (!agree.checked) { flash('근로자가 근로조건 확인 및 사본 교부에 동의했는지 체크해 주세요.', 'warn'); return; }
@@ -249,8 +251,8 @@ export function openContractModal(worker, month, siteId, existing) {
       signed_at: now,
       employer: { name: empName.value.trim(), ceo_name: empCeo.value.trim(), biz_no: empBiz.value.trim(), address: empAddr.value.trim(), phone: empPhone.value.trim() || null },
       worker_info: { name: w.name, job: w.job || null, org: w.org || null, pay_type: w.pay_type || null, birth: wkBirth.value || null, phone: wkPhone.value.trim(), addr: wkAddr.value.trim(), bank: w.bank || null, acct: w.acct || null, holder: w.holder || null },
-      wage_breakdown: { daily_wage: daily, daily_hours: c.h, weekly_included: c.included, hourly_ordinary: c.hourly, base_pay: c.base, weekly_allowance: c.weekly, weekly_separate: c.weeklySeparate, weekly_separate_daily: c.included ? 0 : c.hourly * c.h, overtime_mult: WORK_MULT.overtime, night_mult: WORK_MULT.night, min_wage_hourly: MIN_WAGE.hourly, min_wage_pct: c.pct },
-      min_wage_hourly: MIN_WAGE.hourly,
+      wage_breakdown: { daily_wage: daily, daily_hours: c.h, weekly_included: c.included, hourly_ordinary: c.hourly, base_pay: c.base, weekly_allowance: c.weekly, weekly_separate: c.weeklySeparate, weekly_separate_daily: c.included ? 0 : c.hourly * c.h, overtime_mult: WORK_MULT.overtime, night_mult: WORK_MULT.night, min_wage_hourly: c.rate.hourly, min_wage_pct: c.pct },
+      min_wage_hourly: c.rate.hourly,
       min_wage_ok: c.ok,
       terms_version: CONTRACT_TERMS_VERSION,
     };
@@ -284,7 +286,10 @@ export function openSignedContract(c) {
   const emp = c.employer || {};
   const wk = c.worker_info || {};
   const bd = c.wage_breakdown || {};
+  const rate = ratesFor(c.contract_month);
+  if (Number(c.min_wage_hourly)) rate.hourly = Number(c.min_wage_hourly); // 서명 당시 기준
   const calc = {
+    rate,
     w: Number(bd.daily_wage != null ? bd.daily_wage : c.wage) || 0,
     h: Number(bd.daily_hours) || 8,
     included: !!bd.weekly_included,
@@ -292,7 +297,7 @@ export function openSignedContract(c) {
     base: bd.base_pay != null ? Number(bd.base_pay) : Number(c.wage) || 0,
     weekly: Number(bd.weekly_allowance) || 0,
     weeklySeparate: bd.weekly_separate != null ? Number(bd.weekly_separate) : Math.round((Number(c.wage) || 0) / 8) * 8,
-    pct: bd.min_wage_pct != null ? Number(bd.min_wage_pct) : Math.round((Math.round((Number(c.wage) || 0) / 8) / MIN_WAGE.hourly) * 1000) / 10,
+    pct: bd.min_wage_pct != null ? Number(bd.min_wage_pct) : Math.round((Math.round((Number(c.wage) || 0) / 8) / rate.hourly) * 1000) / 10,
     ok: c.min_wage_ok !== false,
     minDaily: 0,
   };
@@ -314,7 +319,7 @@ export function openSignedContract(c) {
       drow('주휴일·연차유급휴가', txtBlock(CONTRACT_HOLI_LINES)),
       drow('근로시간·휴게', txtBlock([c.hours || '08:00~17:00 (휴게 1시간)'])),
       drow('임금 지급', txtBlock([(c.payday || '—') + ' · 근로자 본인 명의의 계좌 입금' + (wk.bank || wk.acct ? ' (' + [wk.bank, wk.acct].filter(Boolean).join(' ') + ')' : '')])),
-      drow('공제·4대보험·세금', el('div', { class: 'bd' }, contractDeductLines(calc.w).map(t => el('div', null, t)))),
+      drow('공제·4대보험·세금', el('div', { class: 'bd' }, contractDeductLines(calc.w, calc.rate).map(t => el('div', null, t)))),
       drow('임금명세서 교부', txtBlock([CONTRACT_PAYSLIP_TEXT])),
       drow('사본 교부', el('div', null,
         el('span', { class: 'chip ' + (delivered ? 'ok' : 'warn'), id: 'lc-delivery-chip' }, delivered ? '교부 완료 · ' + fmtTime(c.delivery_at) : '교부 미기록'),
@@ -390,7 +395,7 @@ export function contractsSection() {
       el('div', { class: 'lc-hd' },
         el('div', null,
           el('h2', { style: 'margin:0' }, mlabel(month) + ' 근로계약서 (근로기준법 §17)'),
-          el('div', { class: 'sub' }, '현장별·월별로 작성합니다. 서명 저장 뒤 사본을 인쇄·PDF로 교부하고 교부 일시를 기록하세요. 임금 구성(통상시급·기본급·주휴수당)과 최저임금(' + MIN_WAGE.year + '년 ' + num(MIN_WAGE.hourly) + '원/시간) 대비 여부는 자동 계산됩니다.')),
+          el('div', { class: 'sub' }, '현장별·월별로 작성합니다. 서명 저장 뒤 사본을 인쇄·PDF로 교부하고 교부 일시를 기록하세요. 임금 구성(통상시급·기본급·주휴수당)과 최저임금(' + ratesFor(month).year + '년 ' + num(ratesFor(month).hourly) + '원/시간) 대비 여부는 자동 계산됩니다.')),
         el('label', { class: 'f' }, '계약서 현장',
           el('select', { id: 'lc-site-select', onchange: e => { S.labor.cs = e.target.value; render(); } },
             sites.map(s => el('option', { value: s.id, selected: s.id === cs }, s.name))))),
