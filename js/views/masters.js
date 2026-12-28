@@ -73,6 +73,20 @@ function openSiteWbs(s) {
     } }, '저장')]);
 }
 
+// 퇴사 등으로 접근을 막거나 다시 열기. 중지하면 다음 조회부터 회사 자료가 보이지 않는다(서버에서 차단).
+function memberSwitch(m) {
+  const off = m.active === false;
+  return el('button', { type: 'button', class: 'btn sm ' + (off ? '' : 'bad'), 'aria-label': m.name + (off ? ' 다시 사용' : ' 사용 중지'), onclick: async ev => {
+    if (!off && !confirm(m.name + ' 님의 사용을 중지할까요? 바로 회사 자료를 볼 수 없게 됩니다. 입력한 기록은 그대로 남습니다.')) return;
+    ev.target.disabled = true;
+    const { data, error } = await sb.from('company_members').update({ active: off }).eq('id', m.id).select('id');
+    ev.target.disabled = false;
+    if (error || !data.length) { flash(error ? errorText(error) : '권한이 없어 바꾸지 못했습니다.', 'bad'); return; }
+    flash(m.name + (off ? ' 님이 다시 사용할 수 있습니다.' : ' 님의 사용을 중지했습니다.'));
+    await reloadNow();
+  } }, off ? '다시 사용' : '사용 중지');
+}
+
 /* ===================== 현장 · 소장 (본사) ===================== */
 
 function viewSites() {
@@ -218,8 +232,8 @@ function viewSites() {
   box.append(el('section', { class: 'card' },
     el('h2', null, '구성원 (' + members.length + '명)'),
     el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '초대할 분은 먼저 같은 이메일로 공무온에 회원가입해야 합니다(이메일 인증 완료 후). 가입한 이메일을 찾아 회사 구성원으로 연결합니다.'),
-    members.length ? table(['이름', '역할', '연락처', '상태'], members.map(m => el('tr', null,
-      td(m.name + (m.user_id === S.user.id ? ' (나)' : '')), td(m.role === 'hq' ? '본사 (hq)' : m.role === 'exec' ? '대표 · 보기 전용 (exec)' : '현장소장 (manager)'), td(m.phone || '—'), td(m.active === false ? '비활성' : '활성')))) : el('div', { class: 'empty' }, '구성원이 없습니다.'),
+    members.length ? table(['이름', '역할', '연락처', '상태', ''], members.map(m => el('tr', null,
+      td(m.name + (m.user_id === S.user.id ? ' (나)' : '')), td(m.role === 'hq' ? '본사 (hq)' : m.role === 'exec' ? '대표 · 보기 전용 (exec)' : '현장소장 (manager)'), td(m.phone || '—'), td(m.active === false ? '사용 중지' : '사용 중'), td(m.user_id === S.user.id ? '' : memberSwitch(m))))) : el('div', { class: 'empty' }, '구성원이 없습니다.'),
     el('h3', null, '구성원 추가 (이메일로 찾기)'),
     el('div', { class: 'row' },
       el('label', { class: 'f' }, '가입 이메일 *', mem.email), el('label', { class: 'f' }, '이름', mem.name),
