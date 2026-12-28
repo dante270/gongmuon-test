@@ -210,6 +210,7 @@ export function renderRecovery(session, onDone) {
   pw.focus();
 }
 
+let joining = false; // 초대를 기다리는 중이면 다시 확인할 때 같은 화면을 보여 준다
 export function renderOnboarding(onReady, onLogout, prefillName) {
   const root = $('auth-root');
   const f = {
@@ -245,21 +246,40 @@ export function renderOnboarding(onReady, onLogout, prefillName) {
     el('label', { class: 'f' }, '회사 주소', f.address),
     msg, btn);
 
-  root.replaceChildren(el('div', { class: 'auth-wrap' },
-    el('div', { class: 'auth-card wide' },
-      el('div', { class: 'auth-brand' }, brandSvg()),
-      el('div', null,
-        el('h1', { style: 'font-size:21px;margin:0' }, '첫 회사를 만들어 주세요'),
-        el('div', { class: 'sub', style: 'margin-top:4px' }, '아직 소속된 회사가 없습니다. 회사명을 입력하면 Starter 요금제(등록 현장 2개까지)와 본사(hq) 관리자 권한이 자동으로 만들어집니다. 나중에 요금제를 올리면 현장을 더 등록할 수 있습니다.')),
-      form,
-      el('div', { class: 'row between' },
-        el('span', { class: 'auth-note', id: 'ob-who' }, '로그인 계정: ' + (window.__gongmuonUserEmail || '')),
-        el('button', { type: 'button', class: 'btn sm', onclick: onLogout }, '다른 계정으로 로그아웃'))),
-    authFoot()));
-  root.hidden = false;
-  f.name.focus();
-}
+  // 처음 들어온 분: 초대받은 직원인지, 회사를 새로 등록하는 분인지 먼저 고른다
+  const card = el('div', { class: 'auth-card wide' });
+  const head = (t, s) => el('div', null, el('h1', { style: 'font-size:21px;margin:0' }, t), el('div', { class: 'sub', style: 'margin-top:4px' }, s));
+  const show = (...nodes) => card.replaceChildren(el('div', { class: 'auth-brand' }, brandSvg()), ...nodes.filter(Boolean),
+    el('div', { class: 'row between' },
+      el('span', { class: 'auth-note', id: 'ob-who' }, '로그인 계정: ' + (window.__gongmuonUserEmail || '')),
+      el('button', { type: 'button', class: 'btn sm', onclick: () => { joining = false; onLogout(); } }, '다른 계정으로 로그아웃')));
+  const back = () => el('button', { type: 'button', class: 'btn sm', style: 'align-self:flex-start', onclick: choose }, '← 뒤로');
 
+  function choose() {
+    show(head('처음 오셨네요. 어떻게 시작할까요?', '아직 소속된 회사가 없는 계정입니다.'),
+      el('button', { type: 'button', class: 'btn pri', id: 'ob-join', style: 'min-height:52px', onclick: () => wait('') }, '초대받은 직원입니다 (소장·대표)'),
+      el('button', { type: 'button', class: 'btn', id: 'ob-new', style: 'min-height:52px', onclick: make }, '회사를 새로 등록합니다 (본사)'));
+  }
+  function wait(note) {
+    const again = el('button', { type: 'button', class: 'btn pri', id: 'ob-again', onclick: async () => {
+      again.disabled = true; again.textContent = '확인 중…';
+      await onReady(); // 추가되었으면 앱으로 들어가고, 아니면 이 화면이 다시 그려진다
+    } }, '추가됐는지 확인');
+    joining = true;
+    show(head('본사 담당자에게 아래 이메일을 알려 주세요', '본사가 [명부·현장 관리] → [현장·소장]의 구성원 추가에 이 이메일을 넣으면 바로 들어갈 수 있습니다.'),
+      el('div', { class: 'note', id: 'ob-email', style: 'font-weight:700;font-size:17px;overflow-wrap:anywhere' }, window.__gongmuonUserEmail || ''),
+      note ? el('div', { class: 'auth-note', role: 'status', style: 'color:var(--bad)' }, note) : null, again, back());
+  }
+  function make() {
+    joining = false;
+    show(head('회사를 등록해 주세요', '회사명을 입력하면 Starter 요금제(등록 현장 2개까지)와 본사 관리자 권한이 만들어집니다. 소장·대표·직원이라면 뒤로 가서 첫 번째를 골라 주세요.'), form, back());
+    f.name.focus();
+  }
+
+  root.replaceChildren(el('div', { class: 'auth-wrap' }, card, authFoot()));
+  root.hidden = false;
+  if (joining) wait('아직 추가되지 않았습니다. 본사 담당자가 추가한 뒤 다시 눌러 주세요.'); else choose();
+}
 // 로그인 화면으로 돌아가기 (로그아웃 시)
 export function hideAuth() {
   const root = $('auth-root');
