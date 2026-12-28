@@ -1,4 +1,4 @@
-// 공무·정산 탭 — 안전관리비 사용 내역 + 증빙(개인보호구 5종 / 시설·기타 4종) Storage 업로드·Signed URL 미리보기
+// 공무·정산 탭 — 협력업체(외주)는 subcon.js, 여기는 안전관리비 사용 내역 + 증빙(개인보호구 5종 / 시설·기타 4종) Storage 업로드·Signed URL 미리보기
 import { S } from '../state.js';
 import { sb } from '../client.js';
 import { errorText } from '../client.js';
@@ -7,12 +7,20 @@ import { el, col, stat, dlabel, today, won, num, unc, moneyInput, flash } from '
 import { isHQ, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount } from '../derive.js';
 import { SAFE_CATS, safeDocsFor } from '../config.js';
 import { signedFile } from './media.js';
+import { viewSubs, venIn, refreshSubs } from './subcon.js';
 import { render, reloadNow } from '../shell.js';
+
+function gongmuTabs() {
+  return el('div', { class: 'subtabs', role: 'group', 'aria-label': '공무·정산 구분' },
+    [['safe', '안전관리비'], ['out', isHQ() ? '협력업체(외주)' : '협력업체 금액']].map(([k, t]) => el('button', { type: 'button', 'data-gm': k, 'aria-pressed': String((S.gongmu.tab || 'safe') === k),
+      onclick: () => { S.gongmu.tab = k; render(); if (k === 'out') refreshSubs(); } }, t)));
+}
 
 export function viewGongmu() {
   const wrap = col();
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' }, '권한이 부여된 현장이 없습니다. 본사가 [명부·현장 관리 > 현장·소장]에서 소장을 배정하면 여기에 나타납니다.');
+  if (S.gongmu.tab === 'out') return viewSubs(gongmuTabs());
   if (!S.gongmu.site || !sites.some(s => s.id === S.gongmu.site)) S.gongmu.site = sites[0].id;
   const sid = S.gongmu.site;
   const site = siteById(sid);
@@ -27,7 +35,7 @@ export function viewGongmu() {
       el('div', { class: 'sub', text: '관급·사급 현장의 안전관리비 집행과 증빙을 모읍니다. 개인보호구는 5종(지급대장·착용사진 포함), 그 외 항목은 4종의 증빙이 있어야 정산에서 인정받기 쉽습니다.' })),
     el('label', { class: 'f', style: 'flex:0 1 320px' }, '현장',
       el('select', { id: 'sf-site', onchange: e => { S.gongmu.site = e.target.value; render(); } },
-        sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))));
+        sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))), gongmuTabs());
 
   // 계상액 · 집행률
   const bud = moneyInput({ id: 'sf-budget', value: num(budget), placeholder: '예: 42,000,000', disabled: isHQ() ? null : true });
@@ -57,7 +65,7 @@ export function viewGongmu() {
   const dateInp = el('input', { id: 'sf-date', type: 'date', value: today() });
   const catSel = el('select', { id: 'sf-cat' }, SAFE_CATS.map(c => el('option', { value: c }, c)));
   const nameInp = el('input', { id: 'sf-name', placeholder: '예: 3층 안전난간·작업발판 40m' });
-  const vendorInp = el('input', { id: 'sf-vendor', placeholder: '거래처' });
+  const vendorInp = venIn({ id: 'sf-vendor', placeholder: '거래처' }, '안전관리비');
   const amtInp = moneyInput({ id: 'sf-amount', placeholder: '1,860,000' });
   const memoInp = el('input', { id: 'sf-memo', placeholder: '예: 설치 전·후 사진 첨부' });
   const docBox = el('div', { class: 'col', style: 'gap:0' });

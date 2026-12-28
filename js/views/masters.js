@@ -4,7 +4,8 @@ import { sb, errorText } from '../client.js';
 import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
 import { isHQ, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf } from '../derive.js';
 import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL } from '../config.js';
-import { createWorker } from '../data.js';
+import { createWorker, createEquipment } from '../data.js';
+import { venIn } from './subcon.js';
 import { render, reloadNow } from '../shell.js';
 
 export function viewMasters() {
@@ -321,7 +322,7 @@ function viewEquipment() {
     kind: el('input', { id: 'eq-kind', placeholder: '예: 굴착기', list: 'eq-kind-list' }),
     spec: el('input', { id: 'eq-spec', placeholder: '규격 (예: 0.6㎥, 25t)' }),
     reg_no: el('input', { id: 'eq-reg', placeholder: '등록번호/차량번호' }),
-    vendor: el('input', { id: 'eq-vendor', placeholder: '업체명' }),
+    vendor: venIn({ id: 'eq-vendor', placeholder: '업체명' }, '장비'),
     day_rate: moneyInput({ id: 'eq-day', placeholder: '1일 임대료 (원)' }),
     monthly: el('input', { id: 'eq-monthly', type: 'checkbox' }),
     month_rate: moneyInput({ id: 'eq-month', placeholder: '월대 금액 (원)' }),
@@ -345,10 +346,9 @@ function viewEquipment() {
     };
     if (!isHQ()) { payload.from_site = siteId; payload.from_by = who(); }
     addBtn.disabled = true; addBtn.textContent = '등록 중…';
-    const { data, error } = await sb.from('equipment').insert(payload).select('id');
+    const res = await createEquipment(payload);
     addBtn.disabled = false; addBtn.textContent = '장비 등록';
-    if (error) { flash('장비를 등록하지 못했습니다: ' + errorText(error), 'bad'); return; }
-    if (!data || !data.length) { flash('장비를 등록할 권한이 없습니다.', 'bad'); return; }
+    if (!res.ok) { flash('장비를 등록하지 못했습니다: ' + res.message, 'bad'); return; }
     flash(kind + ' ' + f.spec.value.trim() + ' 장비를 명부에 등록했습니다.');
     await reloadNow();
   } }, '장비 등록');
@@ -371,7 +371,8 @@ function viewEquipment() {
 
   const eqs = S.data.equipment || [];
   const card = el('section', { class: 'card flat' },
-    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '장비 명부 (' + eqs.length + '대)')));
+    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '장비 명부 (' + eqs.length + '대)'),
+      isHQ() ? null : el('div', { class: 'sub' }, '운전원 연락처는 내 현장에 소속되거나 투입된 장비만 보입니다.')));
   if (!eqs.length) card.append(el('div', { class: 'empty' }, '등록된 장비가 없습니다.'));
   else card.append(table(['종류', '규격', '등록번호', '업체', '1일 임대료', '월대', '운전원', '등록 경로', ''], eqs.map(q => el('tr', null,
     td(el('b', null, q.kind)), td(q.spec || '—'), td(q.reg_no || '—'), td(q.vendor || '—'),

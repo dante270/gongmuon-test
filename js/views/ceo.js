@@ -5,6 +5,7 @@ import { S } from '../state.js';
 import { el, col, table, td, today, dlabel, dshort, dayDiff, mfull, prevMonth, nextMonth, fg } from '../util.js';
 import { allSites, costOf, planPct, latestProg, elapsedPct, siteCardData, siteWho, siteWhoPh, man, monthVal, forecastM, logBySiteDate, logTotals } from '../derive.js';
 import { siteCard } from './sitecard.js';
+import { ceoSubCard } from './subcon.js';
 import { render } from '../shell.js';
 
 const kpi = (label, value, sub, dark) => el('div', { class: 'stat' + (dark ? ' kdark' : '') },
@@ -96,6 +97,8 @@ export function viewCeo() {
 
   wrap.append(el('div', { class: 'ceo-sec' }, el('h2', null, '현장별 현황'), el('span', { class: 'ksub' }, '준공 전 현장 ' + live.length + '곳')));
   wrap.append(cards.length ? el('div', { class: 'ceo-grid', id: 'ceo-cards' }, cards.map(c => siteCard(c))) : el('div', { class: 'empty' }, '준공 전 현장이 없습니다.'));
+
+  wrap.append(ceoSubCard());
 
   // 대표가 챙길 일 + 월별 투입비 (검색)
   if (!S.ceoM || !/^\d{4}-\d{2}$/.test(S.ceoM)) S.ceoM = prevMonth(m);
