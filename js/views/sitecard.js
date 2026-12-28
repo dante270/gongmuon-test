@@ -1,6 +1,6 @@
 // 현장 카드 (대표 요약 · 현장소장 '내 현장 현황' 공용)
 //   타임라인 차트(착공·오늘·준공) + 공정률(계획 S커브 / 실적) + 오늘 출역·이번 달 투입·대표 챙길 일
-//   2026-12-21 공개 시제품(dante270/gongmuon) aa0d804·6806f3c 이식 — 원가 초과 판정은 제외.
+//   2026-12-21 공개 시제품(dante270/gongmuon) aa0d804·6806f3c 이식. 소장 카드의 투입은 노무비·장비비·경비만(자재비·외주비는 본사 화면).
 import { el, today, dayDiff, dshort, ymd, fg } from '../util.js';
 import { man, planPct, wbsOf, siteWho, siteWhoPh, logTotals } from '../derive.js';
 import { goInput } from '../shell.js';
@@ -70,7 +70,7 @@ export function siteCard(c, mgr) {
       el('span', { class: 'sig ' + c.sig[0] }, el('i'), c.sig[1])),
     el('div', { class: 'ceo-mini' },
       el('div', null, el('span', null, '오늘 출역'), el('b', null, todayHeadcount(c))),
-      el('div', null, el('span', null, '이번 달 투입'), el('b', null, man(c.mc.tot))),
+      el('div', null, el('span', null, mgr ? '이번 달 직영 투입' : '이번 달 투입'), el('b', null, man(c.mc.tot))),
       el('div', null, el('span', null, '준공 예정'), el('b', null, c.s.end_date ? (dayDiff(t, c.s.end_date) >= 0 ? 'D-' + dayDiff(t, c.s.end_date) : (-dayDiff(t, c.s.end_date)) + '일 지남') : '—'))),
     tlBlock(c.s),
     c.el != null ? pgBlock(c.s, c.el, c.pr) : null,

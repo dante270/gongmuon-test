@@ -1,4 +1,4 @@
-// 공무·정산 탭 — 협력업체(외주)는 subcon.js, 여기는 안전관리비 사용 내역 + 증빙(개인보호구 5종 / 시설·기타 4종) Storage 업로드·Signed URL 미리보기
+// 공무·정산 탭 — 협력업체(외주)는 subcon.js, 현장 원가는 cost.js, 여기는 안전관리비 사용 내역 + 증빙(개인보호구 5종 / 시설·기타 4종) Storage 업로드·Signed URL 미리보기
 import { S } from '../state.js';
 import { sb } from '../client.js';
 import { errorText } from '../client.js';
@@ -8,12 +8,13 @@ import { isHQ, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsed
 import { SAFE_CATS, safeDocsFor } from '../config.js';
 import { signedFile } from './media.js';
 import { viewSubs, venIn, refreshSubs } from './subcon.js';
+import { viewCost, refreshCosts } from './cost.js';
 import { render, reloadNow } from '../shell.js';
 
 function gongmuTabs() {
   return el('div', { class: 'subtabs', role: 'group', 'aria-label': '공무·정산 구분' },
-    [['safe', '안전관리비'], ['out', isHQ() ? '협력업체(외주)' : '협력업체 금액']].map(([k, t]) => el('button', { type: 'button', 'data-gm': k, 'aria-pressed': String((S.gongmu.tab || 'safe') === k),
-      onclick: () => { S.gongmu.tab = k; render(); if (k === 'out') refreshSubs(); } }, t)));
+    [['safe', '안전관리비'], ['out', isHQ() ? '협력업체(외주)' : '협력업체 금액'], ['cost', '현장 원가']].map(([k, t]) => el('button', { type: 'button', 'data-gm': k, 'aria-pressed': String((S.gongmu.tab || 'safe') === k),
+      onclick: () => { S.gongmu.tab = k; render(); if (k === 'out') refreshSubs(); if (k === 'cost') refreshCosts(); } }, t)));
 }
 
 export function viewGongmu() {
@@ -21,6 +22,7 @@ export function viewGongmu() {
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' }, '권한이 부여된 현장이 없습니다. 본사가 [명부·현장 관리 > 현장·소장]에서 소장을 배정하면 여기에 나타납니다.');
   if (S.gongmu.tab === 'out') return viewSubs(gongmuTabs());
+  if (S.gongmu.tab === 'cost') return viewCost(gongmuTabs());
   if (!S.gongmu.site || !sites.some(s => s.id === S.gongmu.site)) S.gongmu.site = sites[0].id;
   const sid = S.gongmu.site;
   const site = siteById(sid);
