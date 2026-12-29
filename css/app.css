@@ -540,3 +540,12 @@ button.wmain:hover{border-color:var(--hover);background:#F9FAFB}
 }
 .doc table th{width:26%}
 .doc table td.n{white-space:nowrap}
+@media(max-width:760px){
+  .wmain{flex-wrap:wrap;align-items:flex-start;gap:4px 6px}
+  .wnm{flex:1 1 auto;flex-direction:row;gap:6px;align-items:baseline;min-width:0}
+  .chg{order:2;flex-direction:row;align-items:center;gap:4px}
+  .wmeta{order:3;flex:1 1 100%}
+  .wjob{display:flex;flex-wrap:wrap;gap:0 4px;align-items:baseline}
+  .wjob small{display:inline}
+  .wpay{display:block}
+}
