@@ -17,6 +17,7 @@ export const emptyData = () => ({
   subSum: [],                                                   // 소장용: 업체별 계약금액·지급액만
   materials: [], extraWorks: [], rentals: [], costPays: [], costDues: [],           // 현장 원가 (본사·대표. 소장은 담당 현장 rentals 만)
   refunds: [],                                                  // 소장용: 본사가 돌려준 선지급 경비
+  budgets: [], budgetItems: [], receiptDocs: [], sitePhotos: [], // v2.1 — 실행예산·단가표·영수증 문서·현장 사진
 });
 
 // 공무·정산 > 협력업체(외주) 화면의 입력 상태
@@ -25,6 +26,12 @@ export const emptySub = () => ({ site: '', open: false, form: {}, file: null, ve
 // 공무·정산 > 현장 원가 화면의 입력 상태
 export const emptyCost = () => ({ site: '', P: '', det: 'lab', open: {}, mat: {}, matEdit: '', rent: {}, rentEdit: '', chg: {}, chgEdit: '', carrySite: '' });
 
+// v2.1 — 일보 초안 / 영수증 입력 / 기성 / 서류 상태
+export const emptyDaily = () => ({ site: '', date: today(), draft: null, draftFor: '', dirty: false, modal: null });
+export const emptyReceipt = () => ({ site: '', form: null, editing: null, scan: null });
+export const emptyBill = () => ({ site: '', draft: false, budgetEdit: false, item: {} });
+export const emptyDocs = () => ({ site: '', month: today().slice(0, 7), preview: null, contractOpen: false, bundleReady: false, sheetOpen: false });
+
 export const S = {
   session: null,
   user: null,
@@ -32,11 +39,14 @@ export const S = {
   company: null,
   data: emptyData(),
   ready: false,
-  tab: 'check',
+  tab: 'daily',
   // 화면별 입력 상태
   csite: '',                                                    // 확인 탭 현장 필터
   ceoM: '',                                                     // 대표 요약 · 월별 투입비 검색월
-  input: { site: '', date: today(), draft: null, dirty: false, showW: false, showE: false },
+  daily: emptyDaily(),
+  receipt: emptyReceipt(),
+  bill: emptyBill(),
+  docs: emptyDocs(),
   labor: { month: today().slice(0, 7), site: '', cs: '' },
   gongmu: { site: '', tab: 'safe' },
   sub: emptySub(),

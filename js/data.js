@@ -70,6 +70,11 @@ export async function loadAll() {
     ['receipts', 'expense_receipts', '*', 'created_at', true],
     ['safetyItems', 'safety_items', '*', 'created_at', false],
     ['laborContracts', 'labor_contracts', '*', 'signed_at', false],
+    // v2.1 — 실행예산·단가표(본사·대표만 읽힘: 소장은 RLS 로 0건) · 영수증 문서 · 현장 사진
+    ['budgets', 'site_budgets', '*', 'created_at', true],
+    ['budgetItems', 'budget_items', '*', 'created_at', true],
+    ['receiptDocs', 'receipt_docs', '*', 'created_at', true],
+    ['sitePhotos', 'site_photos', '*', 'created_at', true],
   ];
   const next = emptyData();
   const [priv, epriv, , , ...res] = await Promise.all([
@@ -287,6 +292,10 @@ export async function saveDailyLog({ siteId, date, draft, existingLog, companyId
     wage: Math.max(0, Math.round(Number(w.wage) || 0)),
     base_wage: Math.max(0, Math.round(Number(w.base_wage) || 0)),
     fee_rate: Number(w.fee_rate) || 0,
+    // v2.1 — 명부 기본 직종은 그대로 두고 당일 직종·일당만 예외 적용 (근로기준법 §17②)
+    base_job: w.base_job || w.job || null,
+    wage_reason: (w.wage_reason || '').trim() || null,
+    is_wage_override: !!w.is_wage_override,
   }));
   if (wrows.length) {
     const { error } = await sb.from('daily_log_workers').insert(wrows);
@@ -306,6 +315,8 @@ export async function saveDailyLog({ siteId, date, draft, existingLog, companyId
     work: e.work || null,
     time_text: e.time_text || null,
     memo: e.memo || null,
+    basis: e.basis || (e.monthly ? 'month' : 'day'),
+    is_exception: !!e.is_exception,
   }));
   if (erows.length) {
     const { error } = await sb.from('daily_log_equipment').insert(erows);
@@ -446,6 +457,112 @@ export async function saveLaborContract(payload, sigDataUrl) {
   if (error) return { ok: false, message: '근로계약서를 저장하지 못했습니다: ' + errorText(error) };
   if (!data || !data.length) return { ok: false, message: '권한이 없어 근로계약서를 저장하지 못했습니다.' };
   return { ok: true, id: data[0].id, path: up.path };
+}
+
+/* ===================== v2.1 — 현장 사진 · 영수증 문서 · 실행예산 · 공정률 · 단가 변경 확인 ===================== */
+
+// 일보 현장 사진 → 비공개 site-photos 버킷 {company_id}/{site_id}/{log_date}/… + site_photos 기록(사진대지 원천)
+export async function uploadSitePhoto({ companyId, siteId, date, file, caption, logId }) {
+  const path = `${companyId}/${siteId}/${date}/${Date.now()}_${safeFileName(file.name)}`;
+  const up = await sb.storage.from(BUCKET.sitePhotos).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+  if (up.error) return { ok: false, message: '현장 사진을 올리지 못했습니다: ' + errorText(up.error) };
+  const { data, error } = await sb.from('site_photos').insert({
+    company_id: companyId, site_id: siteId, log_id: logId || null, log_date: date,
+    photo_path: path, photo_name: file.name, caption: caption || null, role: 'daily',
+  }).select('id');
+  if (error) { await removeObjects(BUCKET.sitePhotos, [path]); return { ok: false, message: '사진 기록을 저장하지 못했습니다: ' + errorText(error) }; }
+  return { ok: true, id: data && data[0] && data[0].id, path };
+}
+
+// 영수증·거래명세서·계약서 사진 → 비공개 receipts 버킷 {company_id}/{site_id}/docs/…
+export async function uploadDocPhoto({ companyId, siteId, file }) {
+  const path = `${companyId}/${siteId}/docs/${Date.now()}_${safeFileName(file.name)}`;
+  const up = await sb.storage.from(BUCKET.receipts).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+  if (up.error) return { ok: false, message: '문서 사진을 올리지 못했습니다: ' + errorText(up.error) };
+  return { ok: true, path };
+}
+
+// 영수증 문서 초안 저장 (status 는 항상 'review' — 사용자가 눈으로 확인한 뒤에만 [실행예산에 반영])
+export async function insertReceiptDoc(row) {
+  const { data, error } = await sb.from('receipt_docs').insert({ ...row, status: 'review' }).select('id');
+  if (error) return { ok: false, message: '문서를 저장하지 못했습니다: ' + errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 저장하지 못했습니다.' };
+  return { ok: true, id: data[0].id };
+}
+
+export async function updateReceiptDoc(id, patch) {
+  const { data, error } = await sb.from('receipt_docs').update(patch).eq('id', id).select('id');
+  if (error) return { ok: false, message: '문서를 고치지 못했습니다: ' + errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 고치지 못했습니다.' };
+  return { ok: true };
+}
+
+export async function deleteReceiptDoc(doc) {
+  const { data, error } = await sb.from('receipt_docs').delete().eq('id', doc.id).select('id');
+  if (error) return { ok: false, message: errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 지우지 못했습니다.' };
+  if (doc.photo_path) await removeObjects(BUCKET.receipts, [doc.photo_path]);
+  return { ok: true };
+}
+
+// [실행예산에 반영] — 서버 RPC 가 문서 1건을 자재비(materials) 또는 외주비(외주 계약 + 확정 기성)로 만든다 (두 번 반영 금지)
+export async function reflectReceiptDoc(doc) {
+  const { data, error } = await sb.rpc('reflect_receipt_doc', { p_doc: doc.id });
+  if (error) return { ok: false, message: '실행예산에 반영하지 못했습니다: ' + errorText(error) };
+  return { ok: true, result: data };
+}
+
+// 본사 확인 (확인 탭) — 승인 / 반려
+export async function setReceiptDocStatus(doc, status, memo) {
+  const { data, error } = await sb.from('receipt_docs')
+    .update({ status, reject_memo: status === 'rejected' ? (memo || '내용을 확인해 주세요.') : null, reviewed_by: S.user.id, reviewed_at: new Date().toISOString() })
+    .eq('id', doc.id).select('id');
+  if (error) return { ok: false, message: errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 상태를 바꾸지 못했습니다.' };
+  return { ok: true };
+}
+
+// 실행예산 5분류 저장 (본사) — site_budgets (site_id, cat) upsert
+export async function saveSiteBudgets(siteId, companyId, rows) {
+  const { data, error } = await sb.from('site_budgets')
+    .upsert(rows.map(r => ({ company_id: companyId, site_id: siteId, cat: r.cat, name: r.name, budget: Math.max(0, Math.round(Number(r.budget) || 0)) })), { onConflict: 'site_id,cat' })
+    .select('id');
+  if (error) return { ok: false, message: '실행예산을 저장하지 못했습니다: ' + errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 저장하지 못했습니다. (본사만)' };
+  return { ok: true };
+}
+
+export async function insertBudgetItem(row) {
+  const { data, error } = await sb.from('budget_items').insert(row).select('id');
+  if (error) return { ok: false, message: error.code === '23505' ? '같은 품목·규격이 이미 있습니다.' : '단가표에 넣지 못했습니다: ' + errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 저장하지 못했습니다.' };
+  return { ok: true, id: data[0].id };
+}
+
+export async function deleteBudgetItem(item) {
+  const { error } = await sb.from('budget_items').delete().eq('id', item.id);
+  if (error) return { ok: false, message: errorText(error) };
+  return { ok: true };
+}
+
+// 이번 달 누계 공정률 · 전월 누계 (기성청구 기준) — sites (본사만)
+export async function saveSiteProgress(siteId, progress, prevProgress) {
+  const { data, error } = await sb.from('sites')
+    .update({ progress, prev_progress: prevProgress, progress_at: new Date().toISOString() })
+    .eq('id', siteId).select('id');
+  if (error) return { ok: false, message: '공정률을 저장하지 못했습니다: ' + errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 저장하지 못했습니다. (본사만)' };
+  return { ok: true };
+}
+
+// 당일 단가 변경 확인서·임금명세서 교부 완료 처리 (일보 라인 1명)
+export async function serveWageConfirm(logId, workerKey, workerId) {
+  let q = sb.from('daily_log_workers').update({ confirm_served_at: new Date().toISOString(), confirm_served_by: S.user.id }).eq('log_id', logId);
+  q = workerId ? q.eq('worker_id', workerId) : q.eq('name', workerKey);
+  const { data, error } = await q.select('id');
+  if (error) return { ok: false, message: errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 교부 기록을 저장하지 못했습니다.' };
+  return { ok: true };
 }
 
 // 근로자 사본 교부 기록 (교부 방식 · 교부 일시 — 근로기준법 §17② 교부 의무)

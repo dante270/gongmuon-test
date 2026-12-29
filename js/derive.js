@@ -98,14 +98,25 @@ export function elapsedPct(s, t) {
   const all = dayDiff(s.start_date, s.end_date), done = dayDiff(s.start_date, t);
   return all > 0 ? Math.max(0, Math.min(100, done / all * 100)) : null;
 }
-// 가장 최근 공정률 체크 값 (daily_logs.prog)
+// 가장 최근 공정률: 기성 탭에서 입력한 사이트 공정률(sites.progress, v2.1)을 우선 쓰고, 없으면 daily_logs.prog
 export function latestProg(sid) {
+  const s = siteById(sid);
+  if (s && s.progress != null && s.progress !== '') return { p: Number(s.progress), date: (s.progress_at || '').slice(0, 10) || today(), wp: null };
   let best = null;
   for (const l of S.data.dailyLogs) {
     if (l.site_id === sid && l.prog != null && l.prog !== '' && (!best || l.log_date > best.log_date)) best = l;
   }
   return best ? { p: Number(best.prog), date: best.log_date, wp: best.wp || null } : null;
 }
+
+// v2.1 — 확인 대기 영수증 문서(반영 후 본사 승인 대기) · 교부 전 당일 단가 변경
+export const pendingDocCount = () => {
+  const ids = mySiteIds();
+  return S.data.receiptDocs.filter(d => ids.has(d.site_id) && d.status === 'reflected').length;
+};
+export const wageOverridesOf = logId => S.data.logWorkers.filter(w => w.log_id === logId && w.is_wage_override && Number(w.work_qty) > 0);
+export const mySiteBudget = sid => S.data.budgets.filter(b => b.site_id === sid);
+export const rosterWorkers = () => S.data.workers.filter(w => w.active !== false).slice().sort((a, b) => (a.pay_type === b.pay_type ? String(a.name).localeCompare(String(b.name), 'ko') : String(a.pay_type).localeCompare(String(b.pay_type), 'ko')));
 // 그 날짜 이전의 마지막 공정률 체크 (입력값 미리 채우기·미입력 공종 승계용)
 export function lastWp(sid, before) {
   let best = null;

@@ -64,4 +64,24 @@ export const BUCKET = {
   signatures: 'signatures',
   workerDocs: 'worker-docs',
   subs: 'sub-contracts',                                        // {company_id}/{site_id}/{contract_id}/... 본사·대표만
+  sitePhotos: 'site-photos',                                    // {company_id}/{site_id}/{log_date}/... 일보 현장 사진 (v2.1)
 };
+
+/* ===== v2.1 (2026-12-30) — 일보 30초 컷 · 영수증→실행예산 · 기성 · 서류 ===== */
+export const MIN_WAGE_TABLE = { 2026: 10320, 2027: 10700 };            // 시간급 (서버 min_wage_rates 와 같은 값)
+export function minWageFor(month) {
+  const r = ratesFor(month);
+  return { year: r.year, hourly: r.hourly, daily8: r.hourly * 8, monthly: r.monthly, known: r.known };
+}
+export const WAGE_QTY = [0.5, 1.0, 1.5, 2.0];
+export const WAGE_REASONS = ['직종 변경', '작업 배정 변경', '특별 작업', '잡일 지원'];
+// 당일 직종·일당 프리셋 (소속 구분별) — 명부 기본은 따로 넣습니다
+export const WAGE_PRESETS = {
+  '직영': [['형틀목공', 190000], ['철근공', 180000], ['보통인부', 150000], ['신호수', 150000], ['특수작업', 220000]],
+  '사무소': [['형틀목공', 200000], ['철근공', 190000], ['보통인부', 180000], ['특수작업', 230000]],
+  '업체': [['타설공', 165000], ['보통인부', 160000], ['특수작업', 220000]],
+};
+export const BUDGET_CATS = [['labor', '노무비'], ['mat', '자재비'], ['equip', '장비비'], ['exp', '경비'], ['sub', '외주비']];
+export const RECEIPT_DOC_TYPES = [['statement', '거래명세서'], ['receipt', '영수증'], ['contract', '계약서']];
+export const RECEIPT_TARGETS = [['mat', '자재비'], ['sub', '외주비']];
+export const RECEIPT_STATUS = { review: '확인 중', reflected: '실행예산 반영', approved: '본사 승인', rejected: '반려' };

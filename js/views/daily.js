@@ -1,0 +1,391 @@
+// 일보 탭 (v2.1) — 퇴근 전 30초 컷: ① 현장 사진 1장(필수) → ② [어제 인원 그대로] 개인별 출역 명부 → ③ 장비 칩 + 오늘 금액 1칸 →
+//   ④ 오늘 한 작업 한 줄 → 제출. 개인별 원장(성명·직종·소속·공수·적용 일당·금액)은 100% 유지하고,
+//   당일 직종·일당 예외는 명부 기본을 바꾸지 않고 "오늘 하루만" 덮어쓴다 (최저임금 미달 저장 차단 — 2026년 10,320원/시).
+import { S } from '../state.js';
+import { saveDailyLog, uploadSitePhoto, getSignedUrl } from '../data.js';
+import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
+import { isHQ, mySites, siteById, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js';
+import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js';
+import { render, ensureDailySite, reloadNow } from '../shell.js';
+
+/* ===================== 초안 (명부 + 어제/저장된 일보) ===================== */
+
+const draftKey = (site, date, log) => site + '|' + date + '|' + (log ? log.id + ':' + (log.updated_at || '') : 'new');
+
+function blankLine(w) {
+  const baseJob = w.job || '';
+  const baseWage = Number(w.wage) || 0;
+  return { key: w.id, worker_id: w.id, name: w.name, org: w.org || (w.pay_type === '직영' ? '직영' : ''), pay_type: w.pay_type || '직영',
+    job: baseJob, base_job: baseJob, wage: baseWage, base_wage: baseWage, fee_rate: w.pay_type === '사무소' ? 0.1 : 0,
+    qty: 1, present: false, reason: '', manual: false, served: false, rowId: null, servedAt: null };
+}
+
+function buildDraft(site, date, log) {
+  const lw = log ? logWorkersOf(log.id) : [];
+  const byWid = new Map(lw.filter(w => w.worker_id).map(w => [w.worker_id, w]));
+  const workers = rosterWorkers().map(w => {
+    const L = blankLine(w);
+    const r = byWid.get(w.id);
+    if (r) Object.assign(L, { name: r.name || w.name, org: r.org || L.org, pay_type: r.pay_type || L.pay_type,
+      job: r.job || L.base_job, base_job: r.base_job || L.base_job, wage: Number(r.wage) || L.base_wage,
+      base_wage: Number(r.base_wage) || L.base_wage, fee_rate: Number(r.fee_rate) || L.fee_rate,
+      qty: Number(r.work_qty) || 1, present: (Number(r.work_qty) || 0) > 0, reason: r.wage_reason || '',
+      rowId: r.id, served: !!r.confirm_served_at, servedAt: r.confirm_served_at || null });
+    return L;
+  });
+  // 명부에 없는 사람(기존 일보에 수동으로 남아 있던 라인)도 그대로 보존
+  for (const r of lw) if (!r.worker_id) workers.push({ key: 'm:' + r.name, worker_id: null, name: r.name, org: r.org || r.pay_type, pay_type: r.pay_type || '직영',
+    job: r.job || '', base_job: r.base_job || r.job || '', wage: Number(r.wage) || 0, base_wage: Number(r.base_wage) || Number(r.wage) || 0,
+    fee_rate: Number(r.fee_rate) || 0, qty: Number(r.work_qty) || 1, present: true, reason: r.wage_reason || '', manual: true,
+    rowId: r.id, served: !!r.confirm_served_at, servedAt: r.confirm_served_at || null });
+
+  const le = log ? logEquipmentOf(log.id) : [];
+  const leByEid = new Map(le.filter(e => e.equipment_id).map(e => [e.equipment_id, e]));
+  const equipment = S.data.equipment.filter(q => q.active !== false).map(q => {
+    const def = q.monthly ? Math.round((Number(q.month_rate) || 0) / 30) : (Number(q.day_rate) || 0);
+    const L = { key: q.id, equipment_id: q.id, name: (q.kind || '장비') + (q.spec ? ' ' + q.spec : ''), kind: q.kind || '', reg_no: q.reg_no || '', vendor: q.vendor || '',
+      day_rate: Number(q.day_rate) || 0, month_rate: Number(q.month_rate) || 0, default_amt: def, on: false, amount: def, basis: q.monthly ? 'month30' : 'day' };
+    const r = leByEid.get(q.id);
+    if (r && !r.monthly) Object.assign(L, { name: r.name || L.name, vendor: r.vendor || L.vendor, on: true, amount: Number(r.amount) || 0,
+      default_amt: Number(r.base_amount) || def, basis: r.basis || L.basis, rowId: r.id });
+    return L;
+  });
+  for (const r of le) if (!r.equipment_id || !equipment.some(e => e.equipment_id === r.equipment_id)) {
+    if (r.monthly) continue;
+    equipment.push({ key: 'e:' + r.name, equipment_id: r.equipment_id || null, name: r.name, kind: r.kind || '', reg_no: r.reg_no || '', vendor: r.vendor || '',
+      day_rate: Number(r.base_amount) || Number(r.amount) || 0, month_rate: 0, default_amt: Number(r.base_amount) || Number(r.amount) || 0, on: true,
+      amount: Number(r.amount) || 0, basis: r.basis || 'day', rowId: r.id });
+  }
+  const exPhoto = log ? (S.data.sitePhotos.find(p => p.log_id === log.id) || null) : null;
+  return { site, date, logId: log ? log.id : null, workers, equipment, work: (log && log.work) || '', weather: (log && log.weather) || '맑음',
+    photoFile: null, photoPreview: null, existingPhoto: exPhoto, locked: !!(log && log.status === 'confirmed') || isHQ() || (site && site.status === '준공') };
+}
+
+/* ===================== 계산 ===================== */
+
+export function dailyTotals(draft) {
+  let people = 0, gongsu = 0, direct = 0, officeGross = 0, officePay = 0, officeFee = 0, vendor = 0, ovN = 0;
+  for (const w of draft.workers) {
+    if (!w.present) continue;
+    const q = Number(w.qty) || 0;
+    if (!(q > 0)) continue;
+    people++; gongsu += q;
+    const gross = Math.round(q * (Number(w.wage) || 0));
+    if (w.pay_type === '직영') direct += gross;
+    else if (w.pay_type === '사무소') { const f = Math.round(gross * (Number(w.fee_rate) || 0.1)); officeGross += gross; officeFee += f; officePay += gross - f; }
+    else vendor += gross;
+    if (isOverride(w)) ovN++;
+  }
+  let eq = 0, eqN = 0, eqExN = 0;
+  for (const e of draft.equipment) if (e.on) { eq += Number(e.amount) || 0; eqN++; if (Number(e.amount) !== Number(e.default_amt)) eqExN++; }
+  return { people, gongsu, direct, officeGross, officePay, officeFee, vendor, labor: direct + officeGross, ovN, eq, eqN, eqExN };
+}
+
+export const isOverride = w => !!w.present && (w.job !== w.base_job || Number(w.wage) !== Number(w.base_wage));
+
+/* ===================== 화면 ===================== */
+
+export function viewDaily() {
+  ensureDailySite();
+  const sites = mySites();
+  if (!sites.length) return el('div', { class: 'card empty' },
+    isHQ() ? '등록된 현장이 없습니다. [명부·현장 관리]에서 현장을 먼저 등록하세요.'
+      : '권한이 부여된 현장이 없습니다. 본사가 [명부·현장 관리 > 현장·소장]에서 소장을 배정하면 여기에 나타납니다.');
+  const site = siteById(S.daily.site) || {};
+  const date = S.daily.date || today();
+  const log = logBySiteDate(S.daily.site, date);
+  const key = draftKey(S.daily.site, date, log);
+  if (!S.daily.draft || (!S.daily.dirty && S.daily.draftFor !== key)) {
+    S.daily.draft = buildDraft(site, date, log);
+    S.daily.draftFor = key;
+    S.daily.dirty = false;
+  }
+  const draft = S.daily.draft;
+  const locked = draft.locked;
+  const minW = minWageFor(date.slice(0, 7));
+  const t = dailyTotals(draft);
+  const wrap = col();
+  const rnd = () => render();
+
+  const yest = addD(date, -1);
+  const yLog = logBySiteDate(S.daily.site, yest);
+  const yWorkers = yLog ? logWorkersOf(yLog.id).filter(w => (Number(w.work_qty) || 0) > 0) : [];
+  const yCount = yWorkers.length;
+
+  /* ---------- 머리 ---------- */
+  const statusNode = log
+    ? el('span', null, dlabel(log.log_date) + ' · ', el('span', { class: 'pill ' + log.status }, LOG_STATUS[log.status] || log.status),
+        log.return_memo ? el('span', { style: 'margin-left:8px;color:var(--bad);font-weight:700' }, '본사 메모: ' + log.return_memo) : null)
+    : el('span', null, dlabel(date) + ' · ', el('span', { class: 'pill none' }, '아직 저장 안 함'));
+  wrap.append(el('div', { class: 'row' },
+    el('div', { style: 'flex:1 1 100%' },
+      el('h1', { text: '일보' }),
+      el('div', { class: 'sub' }, statusNode),
+      el('div', { class: 'ksub', style: 'margin-top:4px' }, '퇴근 전 30초 컷 — 사진 1장을 찍고 [어제 인원 그대로] 한 번. 빠진 사람만 체크를 풀고, 공수·당일 일당은 바꿀 사람만 눌러 고칩니다.')),
+    el('label', { class: 'f' }, '현장',
+      el('select', { id: 'dl-site', onchange: e => { S.daily.site = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } },
+        sites.map(s => el('option', { value: s.id, selected: s.id === S.daily.site }, s.name + (s.status !== '진행' ? ' (' + s.status + ')' : ''))))),
+    el('label', { class: 'f' }, '날짜',
+      el('input', { id: 'dl-date', type: 'date', value: date, max: today(), onchange: e => { if (e.target.value) { S.daily.date = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } } }))));
+
+  if (isHQ()) wrap.append(el('div', { class: 'note warn' }, '본사는 보기만 합니다. 현장소장이 올린 일보를 확인·확정하는 화면은 [확인] 탭입니다.'));
+  if (site.status === '준공') wrap.append(el('div', { class: 'note bad' }, '준공된 현장입니다. 일보를 새로 쓸 수 없습니다.'));
+  else if (log && log.status === 'confirmed') wrap.append(el('div', { class: 'note ok' }, '본사가 확정한 날입니다. 확정된 일보는 수정할 수 없습니다.'));
+  else if (log && log.status === 'returned') wrap.append(el('div', { class: 'note warn' }, '본사 수정 요청: ' + (log.return_memo || '내용을 확인해 주세요.') + ' · 고친 뒤 다시 제출하세요.'));
+  if (date > today()) wrap.append(el('div', { class: 'note warn' }, '아직 오지 않은 날은 쓸 수 없습니다.'));
+
+  wrap.append(el('div', { class: 'stats' },
+    stat('출역', t.people + '명'),
+    stat('공수', fg(t.gongsu)),
+    stat('노무비', won(t.labor)),
+    stat('업체(외주)', won(t.vendor)),
+    stat('장비', won(t.eq) + ' · ' + t.eqN + '대')));
+
+  /* ---------- ① 오늘 현장 사진 1장 ---------- */
+  const photoBox = el('div', { style: 'margin-top:8px' });
+  const drawPhoto = () => {
+    photoBox.replaceChildren();
+    if (draft.photoPreview) {
+      photoBox.append(el('img', { src: draft.photoPreview, alt: '오늘 현장 사진', style: 'width:100%;max-height:260px;object-fit:cover;border-radius:12px;border:1px solid var(--line2)' }),
+        el('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
+          el('span', { class: 'chip ok' }, '✓ 사진 첨부됨 · 1장'), el('span', { class: 'ksub' }, draft.photoFile ? draft.photoFile.name : ''),
+          el('button', { type: 'button', class: 'btn sm', id: 'dl-photo-clear', disabled: locked || null, onclick: () => { draft.photoFile = null; draft.photoPreview = null; S.daily.dirty = true; rnd(); } }, '사진 빼기')));
+      return;
+    }
+    if (draft.existingPhoto) {
+      const img = el('img', { alt: '오늘 현장 사진', style: 'width:100%;max-height:260px;object-fit:cover;border-radius:12px;border:1px solid var(--line2);background:#F6F7F9' });
+      getSignedUrl('site-photos', draft.existingPhoto.photo_path).then(u => { img.src = u; }).catch(() => {});
+      photoBox.append(img, el('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
+        el('span', { class: 'chip ok' }, '✓ 사진 저장됨 · 1장'), el('span', { class: 'ksub' }, draft.existingPhoto.photo_name || '')));
+      if (!locked) photoBox.append(el('label', { class: 'btn sm filebtn', style: 'margin-top:6px' }, '사진 바꾸기', el('input', { type: 'file', accept: 'image/*', 'data-input': 'dailyPhoto', 'aria-label': '오늘 현장 사진 바꾸기', onchange: ev => onPhotoPick(ev) })));
+      return;
+    }
+    const inp = el('input', { type: 'file', accept: 'image/*', 'data-input': 'dailyPhoto', id: 'dl-photo', 'aria-label': '오늘 현장 사진', disabled: locked || null, onchange: ev => onPhotoPick(ev) });
+    photoBox.append(el('label', { class: 'photo-drop', for: 'dl-photo' },
+        el('b', null, '사진 찍기 / 파일 선택'), el('span', null, '현장 사진 1장이면 됩니다 (날짜·현장 기록 → 서류 탭 자동 사진대지)'), inp));
+  };
+  function onPhotoPick(ev) {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    draft.photoFile = f;
+    draft.photoPreview = URL.createObjectURL(f);
+    S.daily.dirty = true;
+    rnd();
+  }
+  drawPhoto();
+  wrap.append(el('section', { class: 'card', id: 'daily-photo-card' },
+    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '① 오늘 현장 사진 1장'), el('span', { class: 'chip or' }, '필수')),
+    photoBox));
+
+  /* ---------- ② 출역 명부 (개인별) ---------- */
+  const presentWorkers = draft.workers.filter(w => w.present);
+  const yesterdayBtn = el('button', { type: 'button', class: 'btn pri sm', id: 'btn-yesterday', disabled: locked || !yCount || null,
+    onclick: () => {
+      for (const w of draft.workers) {
+        if (w.manual) { w.present = false; continue; }
+        const hit = yWorkers.find(y => y.worker_id === w.worker_id);
+        w.present = !!hit;
+        w.qty = 1; w.job = w.base_job; w.wage = w.base_wage; w.reason = '';
+      }
+      S.daily.dirty = true; flash(yCount + '명을 어제 그대로 불러왔습니다 — 빠진 사람만 체크를 푸세요.'); rnd();
+    } }, '어제 인원 그대로 (' + yCount + '명)');
+  const allBtn = el('button', { type: 'button', class: 'btn sm', id: 'btn-all-roster', disabled: locked || null,
+    onclick: () => { for (const w of draft.workers) if (!w.present) { w.present = true; w.qty = 1; w.job = w.base_job; w.wage = w.base_wage; w.reason = ''; } S.daily.dirty = true; rnd(); } }, '명부 전체 체크');
+
+  const wlist = el('div', { id: 'wlist', class: 'wlist' });
+  for (const w of draft.workers) {
+    const ov = isOverride(w);
+    const amt = Math.round((Number(w.qty) || 0) * (Number(w.wage) || 0));
+    const chk = el('button', { type: 'button', class: 'wchk', 'aria-pressed': String(w.present), 'aria-label': w.name + ' 출역 ' + (w.present ? '해제' : '추가'), disabled: locked || null,
+      onclick: () => {
+        w.present = !w.present;
+        if (w.present) { w.qty = 1; w.job = w.base_job; w.wage = w.base_wage; w.reason = ''; }
+        S.daily.dirty = true; rnd();
+      } }, w.present ? '✓' : '');
+    const main = w.present
+      ? el('button', { type: 'button', class: 'wmain', 'aria-label': w.name + ' 공수·당일 일당 변경', disabled: locked || null, onclick: () => openWageModal(w) },
+          el('span', { class: 'wnm' }, w.name, el('small', null, w.pay_type === '직영' ? '직영' : (w.org || w.pay_type))),
+          el('span', { class: 'wmeta' },
+            el('span', { class: 'wjob' }, w.job, ov && w.job !== w.base_job ? el('s', null, ' 명부 ' + w.base_job) : null, ov && Number(w.wage) !== Number(w.base_wage) ? el('small', { class: 'ksub' }, ' · 명부 기본 일당 ' + num(w.base_wage) + '원') : null),
+            el('span', { class: 'wpay' }, fg(w.qty) + '공수 × ' + won(w.wage) + ' = ', el('b', null, won(amt)))),
+          el('span', { class: 'chg' }, ov ? el('span', { class: 'chip warn' }, '단가 변경') : null, el('span', { class: 'qpill' + (ov ? ' ov' : '') }, fg(w.qty) + '공수')))
+      : el('span', { class: 'wmain' },
+          el('span', { class: 'wnm' }, w.name, el('small', null, w.pay_type === '직영' ? '직영' : (w.org || w.pay_type))),
+          el('span', { class: 'wmeta' }, el('span', { class: 'wjob' }, w.base_job + ' · 기본 ' + won(w.base_wage)), el('span', { class: 'wpay' }, '오늘 미출역 — 체크하면 1.0공수로 추가')));
+    wlist.append(el('div', { class: 'wrow' + (w.present ? '' : ' off'), 'data-wid': w.worker_id || ('m:' + w.name) }, chk, main));
+  }
+  const ro = S.daily;
+  const addManual = () => {
+    const name = el('input', { placeholder: '성명', style: 'min-width:90px' });
+    const job = el('input', { placeholder: '직종', style: 'min-width:90px' });
+    const pay = el('select', null, ['직영', '사무소', '업체'].map(p => el('option', { value: p }, p)));
+    const wage = moneyInput({ placeholder: '일당 (원)', style: 'min-width:110px' });
+    openModal('명부 외 인원 추가', el('div', { class: 'row' }, el('label', { class: 'f' }, '성명', name), el('label', { class: 'f' }, '직종', job), el('label', { class: 'f' }, '구분', pay), el('label', { class: 'f' }, '일당 (원)', wage)),
+      [el('button', { type: 'button', class: 'btn pri', id: 'mAdd', onclick: () => {
+        const v = unc(wage.value);
+        if (!name.value.trim()) { flash('성명을 적어 주세요.', 'warn'); return; }
+        if (!(v >= minW.daily8)) { flash('최저임금 미달 — ' + minW.year + '년 최저임금 ' + num(minW.hourly) + '원/시(8시간 ' + num(minW.daily8) + '원) 이상만 넣을 수 있습니다.', 'bad'); return; }
+        draft.workers.push({ key: 'm:' + name.value.trim(), worker_id: null, name: name.value.trim(), org: pay.value === '직영' ? '직영' : (pay.value === '사무소' ? '인력사무소' : '업체'), pay_type: pay.value,
+          job: job.value.trim() || '보통인부', base_job: job.value.trim() || '보통인부', wage: v, base_wage: v, fee_rate: pay.value === '사무소' ? 0.1 : 0, qty: 1, present: true, reason: '', manual: true, served: false });
+        S.daily.dirty = true; closeModal(); rnd();
+      } }, '추가')]);
+  };
+
+  wrap.append(el('section', { class: 'card', id: 'roster-card' },
+    el('div', { class: 'row between' },
+      el('h2', { style: 'margin:0' }, '② 출역 명부 (개인별)'),
+      el('div', null, el('b', { id: 'daily-people', style: 'font-size:20px' }, t.people + '명'), ' ', el('span', { class: 'ksub', id: 'daily-gongsu' }, '· ' + fg(t.gongsu) + '공수'))),
+    el('div', { class: 'row', style: 'margin:6px 0 4px;align-items:center;gap:8px' },
+      yesterdayBtn, allBtn,
+      !locked ? el('button', { type: 'button', class: 'btn sm', id: 'btn-add-manual', onclick: addManual }, '+ 명부 외 인원') : null),
+    el('div', { class: 'ksub', style: 'margin-bottom:6px' }, yCount
+      ? '어제(' + dshort(yest).slice(5) + ') 출역 ' + yCount + '명 — 명부 기본 일당 · 전원 1.0공수로 불러옵니다. 사람을 누르면 공수·당일 일당을 바꿉니다.'
+      : '어제(' + dshort(yest).slice(5) + ') 저장된 일보가 없습니다 — 명부에서 출역한 사람을 체크하거나 [명부 전체 체크]를 쓰세요.'),
+    wlist,
+    t.ovN ? el('div', { class: 'note warn', id: 'daily-ov-warn', style: 'margin-top:10px' }, '당일 단가 변경 ', el('b', null, t.ovN + '명'),
+      ' — 명부 기본 일당은 그대로 두고 오늘 하루만 적용합니다. 제출하면 단가 변경 확인서·임금명세서(§48)에 자동 반영됩니다.') : null));
+
+  /* ---------- ③ 장비 체크 ---------- */
+  const chipsBox = el('div', { class: 'tgs', style: 'margin-top:6px' });
+  const eqRows = el('div', { class: 'eqrows', id: 'eqrows' });
+  draft.equipment.forEach((e, i) => {
+    chipsBox.append(el('button', { type: 'button', class: 'tg', 'aria-pressed': String(!!e.on), disabled: locked || null, 'data-eq': e.key,
+      onclick: () => { e.on = !e.on; if (e.on) e.amount = e.default_amt; S.daily.dirty = true; rnd(); } }, e.name + ' ', el('small', null, num(e.default_amt))));
+  });
+  if (!S.data.equipment.length) chipsBox.append(el('span', { class: 'ksub' }, '장비 명부가 비어 있습니다 — [명부·현장 관리]에서 장비를 등록하세요.'));
+  const onEq = draft.equipment.filter(e => e.on);
+  if (!onEq.length) eqRows.append(el('div', { class: 'ksub', id: 'eq-empty', style: 'margin-top:8px' }, '켜진 장비가 없습니다 — 자주 쓰는 장비 칩을 누르면 기본단가(일대 또는 월대 ÷ 30)가 자동으로 들어갑니다.'));
+  draft.equipment.forEach((e, i) => {
+    if (!e.on) return;
+    const diff = Number(e.amount) - Number(e.default_amt);
+    const basis = e.basis === 'month30' ? '월대 ' + num(e.month_rate) + ' ÷ 30 = ' + num(e.default_amt) : '일대 ' + num(e.default_amt);
+    const amtInp = moneyInput({ value: num(e.amount), disabled: locked || null, 'data-input': 'equipAmt', 'data-k': e.key, 'aria-label': e.name + ' 오늘 금액 — 장비 금액 수정',
+      onchange: ev => { e.amount = Math.max(0, unc(ev.target.value)); S.daily.dirty = true; rnd(); } });
+    eqRows.append(el('div', { class: 'eqrow', 'data-eq': e.key },
+      el('div', { class: 'eqmain' }, el('b', null, e.name), el('span', null, (e.vendor || '업체') + ' · ' + basis)),
+      el('label', { class: 'eqamt' }, el('span', null, '오늘 금액'), amtInp),
+      el('span', { class: 'chip ' + (diff === 0 ? 'ok' : 'warn'), id: 'eqbadge-' + e.key }, diff === 0 ? '기본 단가' : '예외 ' + (diff > 0 ? '+' : '−') + num(Math.abs(diff))),
+      el('button', { type: 'button', class: 'btn sm', id: 'eqreset-' + e.key, disabled: locked || diff === 0 || null, onclick: () => { e.amount = e.default_amt; S.daily.dirty = true; rnd(); } }, '기본으로')));
+  });
+  wrap.append(el('section', { class: 'card', id: 'equip-card' },
+    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '③ 장비 체크'), el('b', { id: 'daily-eq', style: 'font-size:20px' }, t.eqN + '대')),
+    chipsBox,
+    el('div', { class: 'ksub', style: 'margin-top:8px' }, '기본단가 = 일대 단가 또는 월대 ÷ 30. 반일·야근 등으로 다르면 아래 ', el('b', null, '오늘 금액'), ' 한 칸만 고치세요.'),
+    eqRows));
+
+  /* ---------- ④ 오늘 한 작업 ---------- */
+  const workInp = el('input', { class: 'workline', id: 'dl-work', type: 'text', value: draft.work || '', disabled: locked || null, placeholder: '예: 2층 슬래브 거푸집 조립', 'aria-label': '오늘 한 작업',
+    oninput: ev => { draft.work = ev.target.value; S.daily.dirty = true; } });
+  wrap.append(el('section', { class: 'card' },
+    el('h2', null, '④ 오늘 한 작업 (한 줄)'), workInp));
+
+  /* ---------- 제출 ---------- */
+  const sumBox = el('div', { class: 'sumbox', id: 'daily-sum-box' },
+    el('span', { id: 'daily-sum-top' }, '출역 ' + t.people + '명 · ' + fg(t.gongsu) + '공수 · 장비 ' + t.eqN + '대'),
+    el('b', { id: 'daily-sum' }, '노무비 ' + num(t.labor) + '원 · 업체(외주) ' + num(t.vendor) + '원 · 장비 ' + num(t.eq) + '원'),
+    el('span', { id: 'daily-break', style: 'font-weight:600' }, '직영 ' + num(t.direct) + '원 · 인력사무소 ' + num(t.officeGross) + '원 (지급 ' + num(t.officePay) + ' + 수수료 10% ' + num(t.officeFee) + ') · 업체(외주) ' + num(t.vendor) + '원' + (t.ovN ? ' · ' : '') + (t.ovN ? el('b', { style: 'color:var(--warn)' }, '당일 단가 변경 ' + t.ovN + '명') : '')));
+  const submitBtn = el('button', { type: 'button', class: 'btn pri big', id: 'btn-submit', disabled: locked || null, onclick: onSubmit }, log ? (log.status === 'returned' ? '다시 제출 (재제출)' : '일보 다시 저장') : '일보 제출');
+  if (!locked) wrap.append(el('div', { class: 'submitbar' }, sumBox, submitBtn));
+  wrap.append(el('div', { class: 'ksub' }, '개인별 출역 원장(4대보험 8일 룰·일용근로소득 신고) 그대로 · 최저임금(' + minW.year + '년 ' + num(minW.hourly) + '원/시 · 8시간 ' + num(minW.daily8) + '원) 미달 일당은 저장되지 않습니다.'));
+
+  /* ---------- 제출 처리 ---------- */
+  async function onSubmit() {
+    const draft0 = S.daily.draft;
+    if (!draft0 || draft0.locked) return;
+    const tr = dailyTotals(draft0);
+    if (!tr.people && !tr.eqN && !(draft0.work || '').trim()) { flash('출역 인원이나 작업 내용을 넣어 주세요.', 'warn'); return; }
+    if (!draft0.photoFile && !draft0.existingPhoto) {
+      flash('현장 사진 1장이 필요합니다 — 사진을 찍거나 골라 첨부해야 제출됩니다.', 'bad');
+      const c = document.getElementById('daily-photo-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const payload = {
+      is_off: false, weather: draft0.weather || '맑음', work: draft0.work || '', note: null,
+      workers: draft0.workers.filter(w => w.present && (Number(w.qty) || 0) > 0).map(w => ({
+        worker_id: w.worker_id || null, name: w.name, job: w.job || null, org: w.org || null, pay_type: w.pay_type || '직영',
+        work_qty: Number(w.qty) || 0, is_overtime: Number(w.qty) === 1.5, is_night: Number(w.qty) === 2.0, is_manual: w.manual || ![1, 1.5, 2].includes(Number(w.qty)),
+        wage: Number(w.wage) || 0, base_wage: Number(w.base_wage) || 0, fee_rate: w.pay_type === '사무소' ? (Number(w.fee_rate) || 0.1) : 0,
+        base_job: w.base_job || w.job || null, wage_reason: (w.reason || '').trim() || null,
+      })),
+      equipment: draft0.equipment.filter(e => e.on).map(e => ({
+        equipment_id: e.equipment_id || null, name: e.name, kind: e.kind || null, reg_no: e.reg_no || null, vendor: e.vendor || null,
+        monthly: false, amount: Math.max(0, Math.round(Number(e.amount) || 0)), base_amount: Math.max(0, Math.round(Number(e.default_amt) || 0)),
+        basis: e.basis || 'day', is_exception: Number(e.amount) !== Number(e.default_amt),
+        work: null, time_text: '08:00~17:00', memo: e.basis === 'month30' ? '월대÷30' : null,
+      })),
+    };
+    const prev = logBySiteDate(S.daily.site, S.daily.date);
+    submitBtn.disabled = true; submitBtn.textContent = '제출 중…';
+    const res = await saveDailyLog({ siteId: S.daily.site, date: S.daily.date, draft: payload, existingLog: prev, companyId: S.company.id, actorName: isHQ() ? '본사' : ((S.membership.name || '현장') + ' 소장') });
+    if (!res.ok) {
+      flash(res.message || '저장하지 못했습니다.', 'bad');
+      submitBtn.disabled = false; submitBtn.textContent = '일보 제출';
+      return;
+    }
+    // 사진 업로드 → site_photos (사진대지 원천)
+    if (draft0.photoFile) {
+      const up = await uploadSitePhoto({ companyId: S.company.id, siteId: S.daily.site, date: S.daily.date, file: draft0.photoFile, caption: (draft0.work || '').trim() || null, logId: res.logId });
+      if (!up.ok) { flash('일보는 저장했지만 사진이 빠졌습니다: ' + up.message + ' — 일보를 다시 열어 사진을 올려 주세요.', 'bad'); }
+    }
+    flash('일보를 제출했습니다 — 본사 확인 후 확정됩니다.');
+    S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false;
+    await reloadNow();
+  }
+
+  /* ---------- 당일 직종·일당 변경 모달 ---------- */
+  function openWageModal(w) {
+    const m = { qty: Number(w.qty) || 1, job: w.job || w.base_job, wage: Number(w.wage) || 0, reason: w.reason || '' };
+    const below = () => !(Number(m.wage) >= minW.daily8);
+    const note = el('div', { class: 'note', id: 'mMinwage' });
+    const calc = el('div', { class: 'mcalc', id: 'mCalc' });
+    const save = el('button', { type: 'button', class: 'btn pri', id: 'mSave', 'data-act': 'mSave' }, '오늘 하루만 저장');
+    const jobInp = el('input', { class: 'minp', id: 'mJob', type: 'text', value: m.job, 'aria-label': '오늘 직종', oninput: ev => { m.job = ev.target.value; paint(); } });
+    const wageInp = el('input', { class: 'minp', id: 'mWage', type: 'number', inputmode: 'numeric', step: '1000', min: '0', value: String(m.wage), 'aria-label': '오늘 일당', oninput: ev => { m.wage = Number(ev.target.value) || 0; paint(); } });
+    const reasonInp = el('input', { class: 'minp', id: 'mReason', type: 'text', value: m.reason, placeholder: '예: 당일 잡일 지원', 'aria-label': '단가 변경 사유', oninput: ev => { m.reason = ev.target.value; } });
+    const qtyBtns = WAGE_QTY.map(q => el('button', { type: 'button', class: 'tg', 'data-act': 'mqty', 'data-q': String(q), 'aria-pressed': String(m.qty === q), onclick: () => { m.qty = q; paint(); } }, q.toFixed(1) + '공수'));
+    const base0 = { job: w.base_job, wage: w.base_wage };
+    const presets = [['명부 기본', w.base_job, w.base_wage]].concat((WAGE_PRESETS[w.pay_type] || []).filter(p => !(p[0] === w.base_job && p[1] === w.base_wage)));
+    const presetBtns = presets.map(p => el('button', { type: 'button', class: 'tg', 'data-act': 'mpreset', 'data-job': p[1], 'data-wage': String(p[2]), 'aria-pressed': String(m.job === p[1] && m.wage === p[2]),
+      onclick: () => { m.job = p[1]; m.wage = p[2]; jobInp.value = m.job; wageInp.value = String(m.wage); paint(); } }, (p[0] === '명부 기본' ? '명부 기본 ' : '') + p[1] + ' ' + num(p[2])));
+    const reasonBtns = WAGE_REASONS.map(r => el('button', { type: 'button', class: 'tg sm2', 'data-act': 'mreason', 'data-r': r, 'aria-pressed': String(m.reason === r), onclick: () => { m.reason = r; reasonInp.value = r; paint(); } }, r));
+
+    function paint() {
+      for (const b of qtyBtns) b.setAttribute('aria-pressed', String(m.qty === Number(b.dataset.q)));
+      for (const b of presetBtns) b.setAttribute('aria-pressed', String(m.job === b.dataset.job && Number(m.wage) === Number(b.dataset.wage)));
+      for (const b of reasonBtns) b.setAttribute('aria-pressed', String(m.reason === b.dataset.r));
+      const bad = below();
+      note.className = 'note ' + (bad ? 'bad' : 'ok');
+      note.textContent = bad
+        ? '최저임금 미달 — 저장할 수 없습니다. ' + minW.year + '년 최저임금 ' + num(minW.hourly) + '원/시(8시간 일급 ' + num(minW.daily8) + '원) 미만입니다. 일당을 올려 주세요.'
+        : '최저임금 이상 — 시간급 ' + num(Math.round(m.wage / 8)) + '원 (' + minW.year + '년 최저임금 ' + num(minW.hourly) + '원의 ' + fg(Math.round(m.wage / 8) / minW.hourly * 100) + '%)';
+      const amt = Math.round(m.qty * m.wage);
+      const fee = w.pay_type === '사무소' ? ' · 사무소 수수료 10% ' + num(Math.round(amt * 0.1)) + ' 별도 (지급 ' + num(amt - Math.round(amt * 0.1)) + ')' : '';
+      const ov = (m.job !== w.base_job || Number(m.wage) !== Number(w.base_wage)) ? ' · 단가 변경 대상' : ' · 명부 기본과 같음';
+      calc.textContent = '오늘 지급액 = ' + fg(m.qty) + '공수 × ' + num(m.wage) + '원 = ' + num(amt) + '원' + fee + ov;
+      save.disabled = bad;
+    }
+
+    save.addEventListener('click', () => {
+      if (below()) { flash('최저임금 미달 일당은 저장할 수 없습니다.', 'bad'); return; }
+      w.qty = m.qty; w.job = (m.job || w.base_job).trim(); w.wage = Math.round(m.wage); w.reason = (m.reason || '').trim();
+      S.daily.dirty = true;
+      closeModal();
+      rnd();
+    });
+
+    const body = el('div', { class: 'col', style: 'gap:10px' },
+      el('div', { class: 'mbase' }, '명부 기본 — ' + w.base_job + ' · 일당 ' + num(w.base_wage) + '원', el('span', { class: 'ksub' }, '이 값은 바뀌지 않습니다. 오늘 적용분만 따로 저장합니다.')),
+      el('div', null, el('div', { class: 'mlbl' }, '오늘 공수 (0.5 / 1.0 / 1.5 / 2.0)'), el('div', { class: 'mchips' }, qtyBtns)),
+      el('div', null, el('div', { class: 'mlbl' }, '오늘 직종·일당 프리셋 (1터치)'), el('div', { class: 'mchips' }, presetBtns)),
+      el('div', { class: 'row' }, el('label', { class: 'f' }, '오늘 직종', jobInp), el('label', { class: 'f' }, '오늘 일당 (원)', wageInp)),
+      el('div', null, el('div', { class: 'mlbl' }, '단가 변경 사유 (확인서에 기재)'), el('div', { class: 'mchips' }, reasonBtns), reasonInp),
+      note, calc);
+    paint();
+    openModal(w.name + ' — 당일 직종·일당 변경 (오늘 하루만)', body, [
+      el('button', { type: 'button', class: 'btn', id: 'mReset', onclick: () => { m.qty = 1; m.job = base0.job; m.wage = base0.wage; m.reason = ''; jobInp.value = m.job; wageInp.value = String(m.wage); reasonInp.value = ''; paint(); } }, '명부 기본으로 되돌리기'),
+      save]);
+    const mb = document.querySelector('#modal .mbox'); if (mb) mb.id = 'wage-modal';
+  }
+
+  return wrap;
+}
