@@ -129,8 +129,8 @@ details>summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;alig
 .sigs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
 .sigimg{height:64px;background:#fff;border:1px solid #D0D5DD;border-radius:8px}
 canvas.pad{width:100%;height:140px;border:1px dashed #98A2B3;border-radius:10px;background:#fff;touch-action:none;display:block}
-/* 푸터 (전 페이지 공통) */
-body>footer{background:var(--card);border-top:1px solid var(--line);padding:26px 16px 34px;margin-top:8px}
+/* 푸터 (전 페이지 공통) — 실제 DOM은 #app-root 내부 <footer>이므로 둘 다 매칭 */
+body>footer,#app-root>footer{background:var(--card);border-top:1px solid var(--line);padding:26px 16px 34px;margin-top:8px}
 .foot-in{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 .foot-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px}
 .foot-brand{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink);font-size:16px;font-weight:800;letter-spacing:-0.03em}
@@ -144,7 +144,7 @@ body>footer{background:var(--card);border-top:1px solid var(--line);padding:26px
 .foot-copy{margin:0;font-size:12px;color:var(--sub)}
 @media(max-width:600px){h1{font-size:22px}.ctl input.tin{width:100%}.card{padding:16px}.card.flat{padding:0}.subtabs button{min-height:40px;padding:0 14px;font-size:13.5px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{body>header,body>main,body>footer{display:none!important}#modal{position:static;background:none;padding:0}.mbox{box-shadow:none;padding:0}.noprint{display:none!important}}
+@media print{body>header,body>main,body>footer,#app-root>footer{display:none!important}#modal{position:static;background:none;padding:0}.mbox{box-shadow:none;padding:0}.noprint{display:none!important}}
 
 /* ===== 공무온 SaaS (2단계) 추가 스타일 ===== */
 .boot{min-height:100vh;display:flex;align-items:center;justify-content:center;color:var(--sub);font-weight:700}
@@ -186,7 +186,7 @@ body>footer{background:var(--card);border-top:1px solid var(--line);padding:26px
 .upload-row .lbl{font-size:13.5px;font-weight:700}
 .upload-row input[type=file]{padding:6px 8px;min-height:40px;font-size:13px}
 @media(max-width:600px){.upload-row{grid-template-columns:1fr}}
-@media print{body>header,body>main,body>footer,#auth-root,.auth-wrap{display:none!important}}
+@media print{body>header,body>main,body>footer,#app-root>footer,#auth-root,.auth-wrap{display:none!important}}
 .auth-card label.f{flex:none}
 .auth-card form > .row > label.f{flex:1 1 160px}
 
@@ -368,7 +368,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--or);box-
   nav.tabs button[aria-selected=true]{color:var(--or2);border-top-color:var(--or);border-bottom-color:transparent}
   nav.tabs .badge{position:absolute;top:5px;left:calc(50% + 6px);margin:0;min-width:18px;line-height:17px;font-size:10.5px;padding:0 5px}
   main{padding-bottom:28px}
-  body>footer{padding-bottom:104px}
+  body>footer,#app-root>footer{padding-bottom:104px}
   .sticky{bottom:calc(64px + env(safe-area-inset-bottom))}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .stat{padding:10px 12px}.stat b{font-size:18px}
@@ -407,7 +407,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--or);box-
 html{background-color:#F2F4F7;color-scheme:light only}
 html body{background-color:#F2F4F7;color:#0B1220}
 html body #app-root,html body #auth-root,html body #modal,html body #modal .mbox{color-scheme:light only;color:#0B1220}
-html body .card,html body .stat,html body .mbox,html body .auth-card,html body>footer,html body .ceo-card{background-color:#FFFFFF;color:#0B1220}
+html body .card,html body .stat,html body .mbox,html body .auth-card,html body>footer,html body #app-root>footer,html body .ceo-card{background-color:#FFFFFF;color:#0B1220}
 html body .stat.kdark{background-color:#0B1220;color:#FFFFFF}
 html body .pg2,html body .ceo-mini div,html body .wp-r{background-color:#F6F7F9;color:#0B1220}
 html body .panel{background-color:#F5F7FF;color:#0B1220}
