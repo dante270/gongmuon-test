@@ -1,13 +1,13 @@
 // 명부·현장 관리 탭 — 현장 등록(Starter 한도 안내)·소장 초대/배정·근로자/장비 명부
-import { S } from '../state.js?v=20261230-3';
-import { sb, errorText } from '../client.js?v=20261230-3';
-import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-3';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261230-3';
-import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261230-3';
-import { createWorker, createEquipment, updateRow } from '../data.js?v=20261230-3';
-import { venIn } from './subcon.js?v=20261230-3';
-import { openEquipContractModal } from './equip_contract.js?v=20261230-3';
-import { render, reloadNow } from '../shell.js?v=20261230-3';
+import { S } from '../state.js?v=20261230-4';
+import { sb, errorText } from '../client.js?v=20261230-4';
+import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-4';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261230-4';
+import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261230-4';
+import { createWorker, createEquipment, updateRow } from '../data.js?v=20261230-4';
+import { venIn } from './subcon.js?v=20261230-4';
+import { openEquipContractModal } from './equip_contract.js?v=20261230-4';
+import { render, reloadNow } from '../shell.js?v=20261230-4';
 
 export function viewMasters() {
   if (!isHQ() && !isExec() && S.masters.sub === 'sites') S.masters.sub = 'workers';

@@ -1,9 +1,9 @@
 // 노무비·장비 집계 탭 — 본사 확정분 기준 월별 집계
-import { S } from '../state.js?v=20261230-3';
-import { el, col, stat, table, td, today, won, num, fg, mlabel, sortBy } from '../util.js?v=20261230-3';
-import { mySites, logWorkersOf, logEquipmentOf, workerFee } from '../derive.js?v=20261230-3';
-import { render } from '../shell.js?v=20261230-3';
-import { contractsSection } from './contracts.js?v=20261230-3';
+import { S } from '../state.js?v=20261230-4';
+import { el, col, stat, table, td, today, won, num, fg, mlabel, sortBy } from '../util.js?v=20261230-4';
+import { mySites, logWorkersOf, logEquipmentOf, workerFee } from '../derive.js?v=20261230-4';
+import { render } from '../shell.js?v=20261230-4';
+import { contractsSection } from './contracts.js?v=20261230-4';
 
 export function viewLabor() {
   const wrap = col();

@@ -1,12 +1,12 @@
 // 일용근로자 근로계약서 — 근로기준법 §17(근로조건 명시·서면 교부)·§48(임금명세서)·§55(주휴일)·§56(연장·야간·휴일 가산)·§60(연차유급휴가)
 // 2026-12-22 법적 보완: 주휴·연차 명시 / 일당 임금 구성·계산방법 분리(통상시급·기본급·주휴수당·최저임금 자동판정) /
 //                     서명 후 사본 인쇄·PDF 저장 + 교부 일시 기록 / 4대보험·세금 공제 안내 / 사업주·근로자 필수 기재란
-import { S } from '../state.js?v=20261230-3';
-import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today } from '../util.js?v=20261230-3';
-import { mySites, siteById, siteName, logWorkersOf, roleLabel, isExec } from '../derive.js?v=20261230-3';
-import { ratesFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET } from '../config.js?v=20261230-3';
-import { getSignedUrl, saveLaborContract, setContractDelivery } from '../data.js?v=20261230-3';
-import { render, reloadNow } from '../shell.js?v=20261230-3';
+import { S } from '../state.js?v=20261230-4';
+import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today } from '../util.js?v=20261230-4';
+import { mySites, siteById, siteName, logWorkersOf, roleLabel, isExec } from '../derive.js?v=20261230-4';
+import { ratesFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET } from '../config.js?v=20261230-4';
+import { getSignedUrl, saveLaborContract, setContractDelivery } from '../data.js?v=20261230-4';
+import { render, reloadNow } from '../shell.js?v=20261230-4';
 
 /* ===================== 안내 문구 (근로기준법) ===================== */
 

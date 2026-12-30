@@ -3,27 +3,27 @@
 //   소장(manager): 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
 //   대표(exec, 보기 전용): 상단 보기 모드 스위치 [대표 | 본사 | 현장소장]
 //     · 대표(기본): 경영 현황 | 원가·기성 (2탭) · 본사: 본사 탭 7개 · 현장소장: 소장 탭 4개 — 모든 모드 읽기 전용(쓰기 버튼 숨김)
-import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261230-3';
-import { sb } from './client.js?v=20261230-3';
-import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261230-3';
-import { el, $, flash, today } from './util.js?v=20261230-3';
-import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261230-3';
-import { PLAN_LABEL } from './config.js?v=20261230-3';
-import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261230-3';
-import { viewCheck } from './views/check.js?v=20261230-3';
-import { viewCeo } from './views/ceo.js?v=20261230-3';
-import { viewDaily } from './views/daily.js?v=20261230-3';
-import { viewReceipt } from './views/receipt.js?v=20261230-3';
-import { viewBill } from './views/bill.js?v=20261230-3';
-import { viewDocs } from './views/docs.js?v=20261230-3';
-import { viewLabor } from './views/labor.js?v=20261230-3';
-import { viewGongmu } from './views/gongmu.js?v=20261230-3';
-import { viewReport } from './views/report.js?v=20261230-3';
-import { viewContractsTab } from './views/contracts_tab.js?v=20261230-3';
-import { viewMoney } from './views/money.js?v=20261230-3';
-import { viewLedger } from './views/ledger.js?v=20261230-3';
-import { viewSubs } from './views/subcon.js?v=20261230-3';
-import { viewCost } from './views/cost.js?v=20261230-3';
+import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261230-4';
+import { sb } from './client.js?v=20261230-4';
+import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261230-4';
+import { el, $, flash, today } from './util.js?v=20261230-4';
+import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261230-4';
+import { PLAN_LABEL } from './config.js?v=20261230-4';
+import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261230-4';
+import { viewCheck } from './views/check.js?v=20261230-4';
+import { viewCeo } from './views/ceo.js?v=20261230-4';
+import { viewDaily } from './views/daily.js?v=20261230-4';
+import { viewReceipt } from './views/receipt.js?v=20261230-4';
+import { viewBill } from './views/bill.js?v=20261230-4';
+import { viewDocs } from './views/docs.js?v=20261230-4';
+import { viewLabor } from './views/labor.js?v=20261230-4';
+import { viewGongmu } from './views/gongmu.js?v=20261230-4';
+import { viewReport } from './views/report.js?v=20261230-4';
+import { viewContractsTab } from './views/contracts_tab.js?v=20261230-4';
+import { viewMoney } from './views/money.js?v=20261230-4';
+import { viewLedger } from './views/ledger.js?v=20261230-4';
+import { viewSubs } from './views/subcon.js?v=20261230-4';
+import { viewCost } from './views/cost.js?v=20261230-4';
 
 /* ===================== 역할별 탭 정의 ===================== */
 

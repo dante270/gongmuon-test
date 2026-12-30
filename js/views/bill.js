@@ -1,12 +1,12 @@
 // 기성·외주·추가공사 탭 중 실행예산 대비표 — 도급 실계약 금액 대비 실제 투입·실행예산·예상 이익 (도급금액·실행예산은 본사·대표만)
 //   v4.6: 원도급 기성청구서·세금계산서 초안은 넣지 않는다 (원도급 기성·수금·청구서 제외).
-import { S } from '../state.js?v=20261230-3';
-import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261230-3';
-import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-3';
-import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261230-3';
-import { BUDGET_CATS } from '../config.js?v=20261230-3';
-import { siteCost } from '../cost.js?v=20261230-3';
-import { render, reloadNow, setTab } from '../shell.js?v=20261230-3';
+import { S } from '../state.js?v=20261230-4';
+import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261230-4';
+import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-4';
+import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261230-4';
+import { BUDGET_CATS } from '../config.js?v=20261230-4';
+import { siteCost } from '../cost.js?v=20261230-4';
+import { render, reloadNow, setTab } from '../shell.js?v=20261230-4';
 
 export function viewBill() {
   const ro = isExec();   // 대표 · 보기 전용 — 공정률·실행예산·단가표 입력을 숨기고 금액만 보여 준다
