@@ -6,12 +6,12 @@
 //   · [+ 신규 장비 등록·계약] = 기본정보 등록(createEquipment, 회사 DB 자동 등록) + 이 현장 계약서 작성 원스톱(openNewEquipModal)
 //   · [계약서 보기] = 작성된 계약서 전문 팝업(openEquipContractModal) — 인쇄/PDF · 전달 3종(대표는 열람·인쇄/PDF만)
 //   · 사업주(임차인) 5개 정보(S.company) 자동 · 장비(임대인)·운전원·단가 자동 채움 · DB 스키마 변경 없음
-import { S } from '../state.js?v=20261230-7';
-import { el, dshort, dlabel, today, won, num, unc, moneyInput, flash, openModal, closeModal, deliveryButtons } from '../util.js?v=20261230-7';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, who } from '../derive.js?v=20261230-7';
-import { live } from '../cost.js?v=20261230-7';
-import { insertRow, createEquipment } from '../data.js?v=20261230-7';
-import { render, reloadNow } from '../shell.js?v=20261230-7';
+import { S } from '../state.js?v=20261230-8';
+import { el, dshort, dlabel, today, won, num, unc, moneyInput, flash, openModal, closeModal, deliveryButtons } from '../util.js?v=20261230-8';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, who } from '../derive.js?v=20261230-8';
+import { live } from '../cost.js?v=20261230-8';
+import { insertRow, createEquipment } from '../data.js?v=20261230-8';
+import { render, reloadNow } from '../shell.js?v=20261230-8';
 
 const BASIS = ['일대', '월대'];
 const BURDEN = ['임차인', '임대인'];

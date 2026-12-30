@@ -1,13 +1,13 @@
 // 협력업체(외주) 계약 · 변경 · 기성 · 지급 · 계약서 파일 + 거래처 명부
 //   본사: 등록·수정 / 대표: 보기만 / 소장: 담당 현장의 업체별 계약금액·지급액·잔액만 (서버가 그 값만 보낸다)
 //   금액은 모두 공급가액(부가세 별도). 계약금액은 변경계약 반영 후 금액.
-import { S } from '../state.js?v=20261230-7';
-import { el, col, stat, table, td, today, addD, dayDiff, dshort, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261230-7';
-import { live, rentAmt } from '../cost.js?v=20261230-7';
-import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261230-7';
-import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261230-7';
-import { BUCKET } from '../config.js?v=20261230-7';
-import { render, reloadNow } from '../shell.js?v=20261230-7';
+import { S } from '../state.js?v=20261230-8';
+import { el, col, stat, table, td, today, addD, dayDiff, dshort, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261230-8';
+import { live, rentAmt } from '../cost.js?v=20261230-8';
+import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261230-8';
+import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261230-8';
+import { BUCKET } from '../config.js?v=20261230-8';
+import { render, reloadNow } from '../shell.js?v=20261230-8';
 
 const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const vatOf = n => Math.floor((n || 0) * 0.1);
@@ -35,7 +35,7 @@ function contracts() {
       id: k.id, k, v: ven.get(k.vendor_id) || { name: '(업체)' }, amt, conf, paid, claims, pays, changes, unpaid: Math.max(0, conf - paid),  // 선급금이 있는 계약은 0원
       files: fl(k.id).filter(live), orig: changes.length ? Number(changes[0].amount_before) : amt,
       rate: amt ? Math.round(conf / amt * 1000) / 10 : 0,
-      wait: claims.some(c => c.status === '청구'),
+      wait: claims.some(c => c.status === '청구' || c.status === '상신'),
       gone: { claims: cl(k.id).filter(c => !live(c)), pays: py(k.id).filter(p => !live(p)), files: fl(k.id).filter(f => !live(f)) },
     };
   });
@@ -106,7 +106,7 @@ function viewSubsHq(tabs, embedded) {
   const st = S.sub, sites = allSites();
   if (st.site && !sites.some(s => s.id === st.site)) st.site = '';
   const every = liveContracts(), list = st.site ? every.filter(c => c.k.site_id === st.site) : every, T = totals(list);
-  const wait = sum(list, c => c.claims.filter(x => x.status === '청구').length);
+  const wait = sum(list, c => c.claims.filter(x => x.status === '청구' || x.status === '상신').length);
   const wrap = col();
   wrap.append(el('div', { class: 'row', style: 'gap:8px 12px' },
     el('div', { style: 'flex:1 1 100%; min-width:0' }, el(embedded ? 'h2' : 'h1', { text: embedded ? '외주 도급계약' : '공무·정산' }),
@@ -298,16 +298,25 @@ export function openSub(id) {
         } }, '변경계약 반영')));
     }
 
-    // 기성 청구 · 확정
+    // 기성 청구 · 확정 (v=20261230-8 — ①접수 '청구' → ②현장소장 검토·상신 '상신' → ③본사·대표 승인 '확정' / '반려')
     const clSec = el('section', null, h3('기성 청구 · 확정 (확정 누계 ' + won(c.conf) + ', 기성률 ' + c.rate + '%)'),
-      c.claims.length ? table(['회차', '청구일', '청구액', '확정액', '상태', ''], c.claims.map(x => {
-        const done = x.status === '확정', cin = done || !hq ? null : moneyInput({ value: num(x.req_amount), style: 'width:140px;min-height:36px', 'aria-label': x.no + '회 확정액' });
-        return el('tr', null, td(x.no + '회'), td(dshort(x.claimed_on)), td(won(x.req_amount), 'n'), td(done ? won(x.conf_amount) : cin || '—', 'n'),
-          td(el('span', { class: 'pill ' + (done ? 'confirmed' : 'entered') }, done ? '확정 ' + dshort(x.confirmed_on) + (whoName(x.confirmed_by) ? ' · ' + whoName(x.confirmed_by) : '') : '확인 대기')),
+      c.claims.length ? table(['회차', '청구일', '청구액', '소장 검토 · 확정액', '상태', ''], c.claims.map(x => {
+        const done = x.status === '확정', submitted = x.status === '상신', rejected = x.status === '반려';
+        const rev = x.review_amount != null ? Number(x.review_amount) : null;
+        const cin = done || !hq ? null : moneyInput({ value: num(submitted ? (rev != null ? rev : x.req_amount) : x.req_amount), style: 'width:140px;min-height:36px', 'aria-label': x.no + '회 확정액' });
+        const statusTxt = done ? '확정 ' + dshort(x.confirmed_on || '') + (whoName(x.confirmed_by) ? ' · ' + whoName(x.confirmed_by) : '')
+          : submitted ? '② 현장 검토 완료 · 본사 상신' + (x.review_name ? ' · ' + x.review_name : '')
+            : rejected ? '반려' + (x.review_memo ? ' — ' + x.review_memo : '') : '① 확인 대기';
+        return el('tr', null, td(x.no + '회'), td(dshort(x.claimed_on)), td(won(x.req_amount), 'n'),
+          td(done ? won(x.conf_amount) : el('div', null,
+            (submitted || rejected) ? el('div', { class: 'ksub', style: 'margin-bottom:2px' }, '소장 검토 ' + (rev != null ? won(rev) : '—') + (x.review_memo ? ' · ' + x.review_memo : '')) : null, cin || '—'), 'n'),
+          td(el('span', { class: 'pill ' + (done ? 'confirmed' : 'entered') }, statusTxt)),
           td(!hq ? '' : done ? act('확정 취소', '', btn => { if (window.confirm(x.no + '회 기성 확정을 취소할까요?')) go(btn, () => updateRow('sub_claims', x.id, { status: '청구', conf_amount: 0, confirmed_on: null }), x.no + '회 기성 확정을 취소했습니다.'); })
             : el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
-              act('확정', 'pri', btn => { const cv = unc(cin.value); if (!cv) { flash('확정액을 적어 주세요.', 'warn'); cin.focus(); return; } go(btn, () => updateRow('sub_claims', x.id, { status: '확정', conf_amount: cv, confirmed_on: today() }), x.no + '회 기성 ' + won(cv) + '을 확정했습니다.'); }),
-              act('삭제', 'bad', btn => { if (window.confirm(x.no + '회 청구를 지울까요?')) go(btn, () => updateRow('sub_claims', x.id, { deleted_at: new Date().toISOString() }), x.no + '회 청구를 지웠습니다.'); }))));
+              act(submitted ? '승인 (확정)' : '확정', 'pri', btn => { const cv = unc(cin.value); if (!cv) { flash('확정액을 적어 주세요.', 'warn'); cin.focus(); return; } go(btn, () => updateRow('sub_claims', x.id, { status: '확정', conf_amount: cv, confirmed_on: today() }), x.no + '회 기성 ' + won(cv) + '을 확정했습니다.'); }),
+              submitted ? act('반려', '', btn => { if (window.confirm(x.no + '회 청구를 반려할까요? 현장소장이 다시 검토·상신할 수 있습니다.')) go(btn, () => updateRow('sub_claims', x.id, { status: '반려', conf_amount: 0, confirmed_on: null }), x.no + '회 청구를 반려했습니다.'); }) : null,
+              rejected ? act('재접수', '', btn => go(btn, () => updateRow('sub_claims', x.id, { status: '청구' }), x.no + '회 청구를 접수 상태로 되돌렸습니다.')) : null,
+              !submitted ? act('삭제', 'bad', btn => { if (window.confirm(x.no + '회 청구를 지울까요?')) go(btn, () => updateRow('sub_claims', x.id, { deleted_at: new Date().toISOString() }), x.no + '회 청구를 지웠습니다.'); }) : null)));
       }), null, [2, 3]) : el('div', { class: 'sub' }, '기성 청구 없음'));
     if (hq) {
       const x = { date: el('input', { type: 'date', value: today() }), req: moneyInput({ placeholder: '청구액 (공급가액)' }) };

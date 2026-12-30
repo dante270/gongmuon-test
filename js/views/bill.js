@@ -1,15 +1,18 @@
 // 기성·외주·추가공사 탭 중 실행예산 대비표 — 도급 실계약 금액 대비 실제 투입·실행예산·예상 이익 (도급금액·실행예산은 본사·대표만)
 //   v4.6: 원도급 기성청구서·세금계산서 초안은 넣지 않는다 (원도급 기성·수금·청구서 제외).
-import { S } from '../state.js?v=20261230-7';
-import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261230-7';
-import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-7';
-import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261230-7';
-import { BUDGET_CATS } from '../config.js?v=20261230-7';
-import { siteCost } from '../cost.js?v=20261230-7';
-import { render, reloadNow, setTab } from '../shell.js?v=20261230-7';
+import { S } from '../state.js?v=20261230-8';
+import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261230-8';
+import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-8';
+import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261230-8';
+import { BUDGET_CATS } from '../config.js?v=20261230-8';
+import { siteCost } from '../cost.js?v=20261230-8';
+import { render, reloadNow, setTab } from '../shell.js?v=20261230-8';
+import { viewBillMgr } from './bill_mgr.js?v=20261230-8';
 
 export function viewBill() {
   const ro = isExec();   // 대표 · 보기 전용 — 공정률·실행예산·단가표 입력을 숨기고 금액만 보여 준다
+  // v=20261230-8 — 현장소장 + 대표의 「현장소장」 보기 모드는 시제품과 같은 4개 섹션(기성·외주·추가공사)
+  const mgrView = !isHQ() && (!ro || execMode() === 'manager');
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.bill.site || !sites.some(s => s.id === S.bill.site)) S.bill.site = sites[0].id;
@@ -18,18 +21,21 @@ export function viewBill() {
   const wrap = col();
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 100%; min-width:0' }, el('h1', { text: '실행예산 대비표' }),
-      el('div', { class: 'sub' }, '도급금액·실행예산·공정률만 확인하면 집행률과 예상원가가 자동으로 나오고, 이번 달 발주처에 낼 기성청구서·세금계산서 초안이 바로 만들어집니다.')),
+    el('div', { style: 'flex:1 1 100%; min-width:0' }, el('h1', { text: mgrView ? '기성·외주·추가공사' : '실행예산 대비표' }),
+      el('div', { class: 'sub' }, mgrView
+        ? '현장 원가 · 외주 지급 · 추가공사를 한 화면에서 봅니다. 원도급 기성청구는 현장별 계약 조건·대출 관계에 따라 오프라인으로 진행합니다.'
+        : '도급금액·실행예산·공정률만 확인하면 집행률과 예상원가가 자동으로 나오고, 이번 달 발주처에 낼 기성청구서·세금계산서 초안이 바로 만들어집니다.')),
     el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'bl-site', onchange: e => { S.bill.site = e.target.value; S.bill.draft = false; S.bill.bud = {}; S.bill.prg = null; S.bill.prev = null; render(); } },
         sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))));
 
-  // 본사 화면은 본사(hq)와 대표(exec)의 「본사」 보기 모드에서만 — 대표의 「현장소장」 보기 모드는 소장 화면과 같다
-  if (!isHQ() && (!ro || execMode() === 'manager')) {
-    wrap.append(el('section', { class: 'card', id: 'bl-hq-only' },
-      el('h2', null, '실행예산 · 기성청구는 본사 화면입니다'),
-      el('div', { class: 'sub' }, '도급금액·실행예산·기성청구 금액은 본사와 대표(보기 전용)만 볼 수 있습니다. 현장소장은 [일보] 탭에서 출역·사진을 올리고, [서류] 탭에서 출역·노무비·근로계약·사진대지를 확인합니다.'
-        + (ro ? ' 대표 · 보기 전용 — 상단 보기 모드에서 [본사]를 고르면 실행예산 대비표를 볼 수 있습니다.' : ''))));
+  // 현장소장 화면(대표의 「현장소장」 보기 모드 포함) — ① 실행예산 대비표(조회 전용) ② 기성 청구 검토·상신 ③ 외주 계약 현황 ④ 추가공사·설계변경
+  if (mgrView) {
+    if (site.name) wrap.append(el('div', { class: 'ksub', style: 'margin-top:-8px' }, '이번 현장: ', el('b', { style: 'color:var(--ink)' }, site.name)));
+    wrap.append(el('div', { class: 'note ok', id: 'bill-mgr-mode' }, ro
+      ? '대표 · 보기 전용 — 현장소장 화면을 그대로 봅니다. 기성 청구 접수·검토 상신·추가공사 등록은 현장소장이 하고, 승인·지급 확정은 본사·대표가 합니다.'
+      : '현장소장 화면 — ① 실행예산 대비표(조회 전용 · 편성·수정은 본사) ② 기성 청구 검토·상신 ③ 외주 계약 현황(현황 조회) ④ 추가공사·설계변경 등록. 계약·예산 편성은 본사가 합니다.'));
+    for (const sec of viewBillMgr(sid, site)) wrap.append(sec);
     return wrap;
   }
 

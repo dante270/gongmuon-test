@@ -701,3 +701,25 @@ nav.tabs .tabitem.has-dd.open .tabbtn::after{transform:translateY(1px) rotate(-1
 #lc-table td .row{gap:6px;flex-wrap:wrap}
 #eq-table td .row{gap:6px;flex-wrap:wrap}
 /* v=20261230-7 — 회사 전체 근로자·장비 명부 보기 제거(현장 관련 목록만) */
+
+/* ===== v=20261230-8 — 현장소장 기성·외주·추가공사 (3단계 기성 청구 카드 · VAT 3열 요약 · 추가공사 첨부 배지) ===== */
+.flowcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;background:#fff}
+.flowsteps{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.flowsteps li{min-width:0;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--warm);display:flex;flex-direction:column;gap:2px}
+.flowsteps li.done{border-color:#0A7A4B;background:#E8F8F0}
+.flowsteps li.on{border-color:var(--or);background:var(--tint)}
+.flowsteps li b{font-size:13px}
+.flowsteps li em{font-style:normal;font-weight:800}
+.flowsteps li span{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
+@media(max-width:640px){.flowsteps{grid-template-columns:1fr}}
+.vatrule{border:1px solid var(--line);border-radius:12px;margin-top:10px;overflow:hidden;font-size:12.5px}
+.vatrule .vr-row{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:6px;padding:6px 10px;border-top:1px solid var(--line)}
+.vatrule .vr-row:first-child{border-top:0}
+.vatrule .vr-head{background:var(--warm);font-weight:800}
+.vatrule .vr-num{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.vat3box{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.vat3box>div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--warm);min-width:0}
+.vat3box span{display:block;font-size:12px;color:var(--sub)}
+.vat3box b{display:block;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:640px){.vat3box{grid-template-columns:1fr}.vatrule .vr-row{font-size:11.5px}}
+#chg-photo-name,#chg-drawing-name{display:block;margin-top:2px}

@@ -1,8 +1,8 @@
 // 데이터 액세스 — 모두 실제 Supabase Auth · PostgreSQL · Storage 를 사용합니다.
-import { sb, errorText } from './client.js?v=20261230-7';
-import { S, emptyData } from './state.js?v=20261230-7';
-import { BUCKET } from './config.js?v=20261230-7';
-import { safeFileName, today, nowStamp } from './util.js?v=20261230-7';
+import { sb, errorText } from './client.js?v=20261230-8';
+import { S, emptyData } from './state.js?v=20261230-8';
+import { BUCKET } from './config.js?v=20261230-8';
+import { safeFileName, today, nowStamp } from './util.js?v=20261230-8';
 
 /* ===================== 로그인 · 회사 ===================== */
 
@@ -110,6 +110,7 @@ export async function loadSubs(target = S.data) {
     const { data, error } = await sb.rpc('my_sub_summary');
     if (error) throw new Error(errorText(error));
     target.subSum = data || [];
+    await loadMgrBoard(target);   // v=20261230-8 — 현장소장 기성·외주·추가공사 보드 (함수 미적용이어도 앱은 멈추지 않는다)
     return;
   }
   const list = [['vendors', 'vendors'], ['subs', 'sub_contracts'], ['subChanges', 'sub_changes'], ['subClaims', 'sub_claims'], ['subPays', 'sub_payments'], ['subFiles', 'sub_files']];
@@ -639,4 +640,42 @@ export async function clearLegacyExempt({ workerId, siteId, month }) {
   }
   if (!removed) return { ok: false, message: '해제할 과거분 예외가 없거나 권한이 없습니다.' };
   return { ok: true };
+}
+
+/* ===================== v=20261230-8 — 현장소장 기성·외주·추가공사 보드 (RPC 초안: sql/20261230-8_mgr_bill.sql) ===================== */
+
+// 소장은 RLS 로 sub_* · extra_works · site_budgets · site_finance 를 직접 못 읽는다 → 담당 현장 것만 서버(RPC)가 내려준다.
+// 함수가 아직 없어도(null·오류) 앱이 멈추지 않게 삼키고 S.data.board = null 로 둔다.
+export async function loadMgrBoard(target = S.data) {
+  if (!(S.membership && S.membership.role === 'manager')) return;
+  try {
+    const { data, error } = await sb.rpc('my_bill_board');
+    target.board = (!error && data && typeof data === 'object') ? data : null;
+  } catch (e) { target.board = null; }
+}
+
+export async function mgrClaimCreate({ contractId, claimedOn, req }) {
+  const { data, error } = await sb.rpc('mgr_claim_create', { p_contract: contractId, p_claimed_on: claimedOn || today(), p_req: req });
+  if (error) return { ok: false, message: '기성 청구를 접수하지 못했습니다: ' + errorText(error) };
+  return { ok: true, id: data };
+}
+
+export async function mgrClaimSubmit({ claimId, review, memo }) {
+  const { error } = await sb.rpc('mgr_claim_submit', { p_claim: claimId, p_review: review, p_memo: memo || null });
+  if (error) return { ok: false, message: '검토 결과를 본사로 상신하지 못했습니다: ' + errorText(error) };
+  return { ok: true };
+}
+
+export async function mgrExtraCreate(p) {
+  const { data, error } = await sb.rpc('mgr_extra_create', { p });
+  if (error) return { ok: false, message: '추가공사·설계변경을 등록하지 못했습니다: ' + errorText(error) };
+  return { ok: true, id: data };
+}
+
+// 추가공사·설계변경 첨부(현장 사진 · 도면/지시서) → 비공개 extra-works 버킷 {company_id}/{site_id}/...
+export async function uploadExtraFile({ companyId, siteId, kind, file }) {
+  const path = `${companyId}/${siteId}/${Date.now()}_${kind}_${safeFileName(file.name)}`;
+  const up = await sb.storage.from(BUCKET.extra).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+  if (up.error) return { ok: false, message: '첨부 파일을 올리지 못했습니다: ' + errorText(up.error) };
+  return { ok: true, path };
 }

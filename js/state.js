@@ -1,5 +1,5 @@
 // 앱 전역 상태 (단일 인스턴스)
-import { today } from './util.js?v=20261230-7';
+import { today } from './util.js?v=20261230-8';
 
 export const emptyData = () => ({
   sites: [],
@@ -19,6 +19,7 @@ export const emptyData = () => ({
   materials: [], extraWorks: [], rentals: [], costPays: [], costDues: [],           // 현장 원가 (본사·대표. 소장은 담당 현장 rentals 만)
   refunds: [],                                                  // 소장용: 본사가 돌려준 선지급 경비
   budgets: [], budgetItems: [], receiptDocs: [], sitePhotos: [], // v2.1 — 실행예산·단가표·영수증 문서·현장 사진
+  board: null,                                                  // v=20261230-8 — 현장소장 전용 RPC(my_bill_board) 보드: 외주 계약·기성·지급·추가공사·실행예산·도급금액
 });
 
 // 공무·정산 > 협력업체(외주) 화면의 입력 상태

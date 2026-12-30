@@ -3,27 +3,27 @@
 //   소장(manager): 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
 //   대표(exec, 보기 전용): 상단 보기 모드 스위치 [대표 | 본사 | 현장소장]
 //     · 대표(기본): 경영 현황 | 원가·기성 (2탭) · 본사: 본사 탭 7개 · 현장소장: 소장 탭 4개 — 모든 모드 읽기 전용(쓰기 버튼 숨김)
-import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261230-7';
-import { sb } from './client.js?v=20261230-7';
-import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261230-7';
-import { el, $, flash, today } from './util.js?v=20261230-7';
-import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261230-7';
-import { PLAN_LABEL } from './config.js?v=20261230-7';
-import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261230-7';
-import { viewCheck } from './views/check.js?v=20261230-7';
-import { viewCeo } from './views/ceo.js?v=20261230-7';
-import { viewDaily } from './views/daily.js?v=20261230-7';
-import { viewReceipt } from './views/receipt.js?v=20261230-7';
-import { viewBill } from './views/bill.js?v=20261230-7';
-import { viewDocs } from './views/docs.js?v=20261230-7';
-import { viewLabor } from './views/labor.js?v=20261230-7';
-import { viewGongmu } from './views/gongmu.js?v=20261230-7';
-import { viewReport } from './views/report.js?v=20261230-7';
-import { viewContractsTab } from './views/contracts_tab.js?v=20261230-7';
-import { viewMoney } from './views/money.js?v=20261230-7';
-import { viewLedger } from './views/ledger.js?v=20261230-7';
-import { viewSubs } from './views/subcon.js?v=20261230-7';
-import { viewCost } from './views/cost.js?v=20261230-7';
+import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261230-8';
+import { sb } from './client.js?v=20261230-8';
+import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261230-8';
+import { el, $, flash, today } from './util.js?v=20261230-8';
+import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261230-8';
+import { PLAN_LABEL } from './config.js?v=20261230-8';
+import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261230-8';
+import { viewCheck } from './views/check.js?v=20261230-8';
+import { viewCeo } from './views/ceo.js?v=20261230-8';
+import { viewDaily } from './views/daily.js?v=20261230-8';
+import { viewReceipt } from './views/receipt.js?v=20261230-8';
+import { viewBill } from './views/bill.js?v=20261230-8';
+import { viewDocs } from './views/docs.js?v=20261230-8';
+import { viewLabor } from './views/labor.js?v=20261230-8';
+import { viewGongmu } from './views/gongmu.js?v=20261230-8';
+import { viewReport } from './views/report.js?v=20261230-8';
+import { viewContractsTab } from './views/contracts_tab.js?v=20261230-8';
+import { viewMoney } from './views/money.js?v=20261230-8';
+import { viewLedger } from './views/ledger.js?v=20261230-8';
+import { viewSubs } from './views/subcon.js?v=20261230-8';
+import { viewCost } from './views/cost.js?v=20261230-8';
 
 /* ===================== 역할별 탭 정의 ===================== */
 
@@ -69,7 +69,7 @@ export const tabSheets = t => {
   const role = myRole();
   if (t === 'contracts') return role === 'hq' ? CONTRACT_SHEETS : role === 'manager' ? CONTRACT_MGR_SHEETS : [];
   if (t === 'docs') return role === 'hq' ? DOC_SHEETS : [];
-  if (t === 'bill') return role === 'hq' ? BILL_HQ : BILL_MGR;
+  if (t === 'bill') return role === 'hq' ? BILL_HQ : [];   // v=20261230-8 — 현장소장(대표의 현장소장 보기 모드 포함)은 시트 없이 4섹션 화면 하나(viewBill → viewBillMgr)
   return [];
 };
 
@@ -201,6 +201,7 @@ function sheetNode() {
       return viewDocs();
     }
     case 'bill': {
+      if (myRole() !== 'hq') return viewBill();   // v=20261230-8 — 현장소장: 기성·외주·추가공사 4섹션 (① 예산대비표 ② 기성 청구 검토·상신 ③ 외주 계약 현황 ④ 추가공사·설계변경)
       const sh = S.sheet.bill;
       if (sh === 'sub') return viewSubs(null, true);
       if (sh === 'cost') return viewCost(null);

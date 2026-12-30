@@ -1,14 +1,14 @@
 // 현장 원가 화면 — 투입 · 결제 대기 · 지급 내역 · 자재비 · 월대 장비 · 추가공사 합의액 · 도입 전 이월
 //   본사: 등록·수정 / 대표: 보기만(대표 요약) / 소장: 담당 현장의 노무비·장비비·경비와 돌려받을 선지급 경비만
 //   계산식은 cost.js. 금액은 모두 공급가액(부가세 별도).
-import { S } from '../state.js?v=20261230-7';
-import { el, col, stat, table, td, today, dayDiff, dshort, won, num, vatOf, unc, fg, mfull, mlabel, prevMonth, monthEnd, pad, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261230-7';
-import { isHQ, isExec, execMode, allSites, mySites, siteById, siteName, memberByUserId, man } from '../derive.js?v=20261230-7';
-import { live, rentAmt, rentalsOf, extraOf, siteCost, siteOutlook, plSig, PL_NOTE, CHG_DONE, KINDS, carryCut, payBase, payDue, livePays, paidRef, refundDone, itemKey, logsOf, safeAmt } from '../cost.js?v=20261230-7';
-import { loadCosts, applyFinance, updateFinance, createMaterial, setCostDue, recordPayment, insertRow, updateRow } from '../data.js?v=20261230-7';
-import { venIn, liveContracts, dueOf, openSub, run } from './subcon.js?v=20261230-7';
-import { render } from '../shell.js?v=20261230-7';
-import { openEquipContractModal } from './equip_contract.js?v=20261230-7';
+import { S } from '../state.js?v=20261230-8';
+import { el, col, stat, table, td, today, dayDiff, dshort, won, num, vatOf, unc, fg, mfull, mlabel, prevMonth, monthEnd, pad, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261230-8';
+import { isHQ, isExec, execMode, allSites, mySites, siteById, siteName, memberByUserId, man } from '../derive.js?v=20261230-8';
+import { live, rentAmt, rentalsOf, extraOf, siteCost, siteOutlook, plSig, PL_NOTE, CHG_DONE, KINDS, carryCut, payBase, payDue, livePays, paidRef, refundDone, itemKey, logsOf, safeAmt } from '../cost.js?v=20261230-8';
+import { loadCosts, applyFinance, updateFinance, createMaterial, setCostDue, recordPayment, insertRow, updateRow } from '../data.js?v=20261230-8';
+import { venIn, liveContracts, dueOf, openSub, run } from './subcon.js?v=20261230-8';
+import { render } from '../shell.js?v=20261230-8';
+import { openEquipContractModal } from './equip_contract.js?v=20261230-8';
 
 const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const b = v => el('b', null, v);

@@ -1,12 +1,12 @@
 // 확인 탭 (v2.1) — 본사: 대표 요약(손실 방어 지표) + 2단 승인(일보 확정 · 영수증 문서 승인 · 당일 단가 변경 확인)
 //                         소장: 내 작성 현황 + 본사 수정 요청
-import { S } from '../state.js?v=20261230-7';
-import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus } from '../data.js?v=20261230-7';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261230-7';
-import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged, siteLaborRoster, signedContractOf, isLegacyExempt } from '../derive.js?v=20261230-7';
-import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261230-7';
-import { signedFile } from './media.js?v=20261230-7';
-import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261230-7';
+import { S } from '../state.js?v=20261230-8';
+import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus } from '../data.js?v=20261230-8';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261230-8';
+import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged, siteLaborRoster, signedContractOf, isLegacyExempt } from '../derive.js?v=20261230-8';
+import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261230-8';
+import { signedFile } from './media.js?v=20261230-8';
+import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261230-8';
 
 export function viewCheck() {
   const ro = isExec();   // 대표 · 보기 전용 — 확인·확정·수정 요청·승인·반려 버튼을 숨긴다

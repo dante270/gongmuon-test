@@ -1,14 +1,14 @@
 // 대표 '경영 현황' — 회사 전체 · 보기 전용 (exec 역할, 또는 본사 미리보기)
 // v4.6 1차 이식: 핵심 기준을 「실제 계약 금액(최초 + 변경) vs 실제 투입 금액(노무·자재·장비·외주·현장경비) → 잔액 · 예상 손익 · 미지급금」으로 모은다.
 //   원도급 기성·수금·청구서, 건축주 정산·반환금은 넣지 않는다.
-import { S } from '../state.js?v=20261230-7';
-import { el, col, table, td, today, dlabel, dshort, dayDiff, mfull, prevMonth, nextMonth, monthEnd, pad, fg, num, won } from '../util.js?v=20261230-7';
-import { allSites, planPct, latestProg, elapsedPct, siteCardData, siteWho, siteWhoPh, man, monthVal, forecastM, logBySiteDate, logTotals, sitePeriod, siteDone, siteDoneDate, siteKind, safetyManaged } from '../derive.js?v=20261230-7';
-import { costIn, monthCost, siteCost, siteOutlook, KINDS, CHG_DONE, extraOf } from '../cost.js?v=20261230-7';
-import { liveContracts } from './subcon.js?v=20261230-7';
-import { payables } from './cost.js?v=20261230-7';
-import { siteCard } from './sitecard.js?v=20261230-7';
-import { render } from '../shell.js?v=20261230-7';
+import { S } from '../state.js?v=20261230-8';
+import { el, col, table, td, today, dlabel, dshort, dayDiff, mfull, prevMonth, nextMonth, monthEnd, pad, fg, num, won } from '../util.js?v=20261230-8';
+import { allSites, planPct, latestProg, elapsedPct, siteCardData, siteWho, siteWhoPh, man, monthVal, forecastM, logBySiteDate, logTotals, sitePeriod, siteDone, siteDoneDate, siteKind, safetyManaged } from '../derive.js?v=20261230-8';
+import { costIn, monthCost, siteCost, siteOutlook, KINDS, CHG_DONE, extraOf } from '../cost.js?v=20261230-8';
+import { liveContracts } from './subcon.js?v=20261230-8';
+import { payables } from './cost.js?v=20261230-8';
+import { siteCard } from './sitecard.js?v=20261230-8';
+import { render } from '../shell.js?v=20261230-8';
 
 const kpi = (label, value, sub, dark) => el('div', { class: 'stat' + (dark ? ' kdark' : '') },
   el('span', null, label), el('b', null, value), sub ? el('span', { class: 'ksub' }, sub) : null);
