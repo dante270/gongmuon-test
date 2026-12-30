@@ -142,9 +142,11 @@ function logCard(log, reviewable) {
         el('span', { class: 'pill ' + log.status }, LOG_STATUS[log.status] || log.status),
         el('span', { class: 'sub' }, ' · 입력 ' + (submitter ? submitter.name : '현장'))),
       el('b', null, t.headcount + '명 · ' + fg(t.gongsu) + '공수 · 노무비 ' + won(t.labor) + (t.equip ? ' · 장비 ' + won(t.equip) : ''))),
-    el('div', { class: 'sub', style: 'margin-top:6px' }, log.is_off ? '휴무일' : (ws.length ? ws.map(w => w.name + (Number(w.work_qty) !== 1 ? '(' + fg(w.work_qty) + ')' : '')).join(', ') : '출역 인원 없음')),
-    log.work || log.note ? el('div', { style: 'margin-top:6px;font-size:14.5px' },
-      (log.work ? '작업: ' + log.work : '') + (log.weather ? ' (' + log.weather + ')' : '') + (log.note ? (log.work ? ' · ' : '') + '특이사항: ' + log.note : '')) : null);
+    el('div', { class: 'sub', style: 'margin-top:6px' }, log.is_off ? '휴무일' : (ws.length ? ws.map(w => w.name + (Number(w.work_qty) !== 1 ? '(' + fg(w.work_qty) + ')' : '')).join(', ') : '출역 인원 없음')));
+  if (log.work || log.note) {
+    card.append(el('div', { style: 'margin-top:6px;font-size:14.5px' },
+      (log.work ? '작업: ' + log.work : '') + (log.weather ? ' (' + log.weather + ')' : '') + (log.note ? (log.work ? ' · ' : '') + '특이사항: ' + log.note : '')));
+  }
 
   if (ws.length) {
     card.append(el('div', { style: 'margin-top:8px' }, table(

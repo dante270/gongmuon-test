@@ -110,20 +110,22 @@ function viewSubsHq(tabs, embedded) {
     el('div', { style: 'flex:1 1 300px' }, el(embedded ? 'h2' : 'h1', { text: embedded ? '외주(협력업체) · 도급계약' : '공무·정산' }),
       el('div', { class: 'sub' }, '협력업체 외주 계약은 본사가 총괄 관리합니다. 확정 기성 대비 미지급액은 [지급 처리]로 부분·전액 지급을 기록합니다. 금액은 공급가 · VAT(10% 절사) · 합계 3열 통일입니다.')),
     el('label', { class: 'f', style: 'flex:0 1 320px' }, '현장', el('select', { id: 'out-site', onchange: e => { st.site = e.target.value; render(); } },
-      el('option', { value: '', selected: !st.site }, '전체 현장'), sites.map(s => el('option', { value: s.id, selected: s.id === st.site }, s.name))))), tabs ? tabs : null);
+      el('option', { value: '', selected: !st.site }, '전체 현장'), sites.map(s => el('option', { value: s.id, selected: s.id === st.site }, s.name))))));
+  if (tabs) wrap.append(tabs);
   wrap.append(el('div', { class: 'stats' }, stat('외주 계약', list.length + '건'), stat('계약금액 (공급가)', man(T.amt)), stat('계약 VAT · 합계', man(list.reduce((t, c) => t + vatOf(c.amt), 0)) + ' · ' + man(T.amt + list.reduce((t, c) => t + vatOf(c.amt), 0))), stat('기성 확정 누계', man(T.conf)),
     stat('지급 누계', man(T.paid)), stat('미지급금 (공급가 기준)', man(T.unpaid)), stat('계약 잔액 (계약−지급)', man(T.amt - T.paid))));
   if (wait) wrap.append(el('div', { class: 'note warn' }, '확인 대기 중인 기성 청구가 ' + wait + '건 있습니다. 아래 표에서 계약을 열어 확정해 주세요.'));
 
   const rows = list.map(c => el('tr', { class: 'click', 'data-sub-id': c.id, onclick: () => openSub(c.id) },
     td(siteName(c.k.site_id)), td(el('div', null, el('b', null, c.v.name), c.wait ? el('div', null, el('span', { class: 'pill entered' }, '기성 확인 대기')) : null)),
-    td(el('div', null, c.k.trade, period(c.k) ? el('div', { class: 'ksub' }, period(c.k)) : null)),
+    td(el('div', null, c.k.trade, period(c.k) ? el('div', { class: 'ksub' }, period(c.k)) : null, el('div', { class: 'ksub' }, '지급기한 ', dueChip(c)))),
     td(won(c.amt), 'n'), td(num(vatOf(c.amt)), 'n'), td(won(c.amt + vatOf(c.amt)), 'n'),
-    td(el('div', null, won(c.conf), el('div', { class: 'ksub' }, c.rate + '%')), 'n'), td(won(c.paid), 'n'), td(won(c.unpaid), 'n'), td(won(c.amt - c.paid), 'n'), td(dueChip(c)),
+    td(el('div', null, won(c.conf), el('div', { class: 'ksub' }, c.rate + '% · 지급 누계 ' + won(c.paid))), 'n'),
+    td(el('div', null, el('b', { style: c.unpaid > 0 ? 'color:var(--bad)' : null }, won(c.unpaid)), el('div', { class: 'ksub' }, '잔액 ' + won(c.amt - c.paid))), 'n'),
     td(c.unpaid > 0 ? el('button', { type: 'button', class: 'btn sm pri', id: 'sub-pay-' + c.id, 'aria-label': c.v.name + ' 미지급금 지급 처리', onclick: e => { e.stopPropagation(); openSubPay(c); } }, '지급 처리') : el('span', { class: 'chip ok' }, '지급 완료')),
     td(el('button', { type: 'button', class: 'btn sm', 'aria-label': c.v.name + ' ' + c.k.trade + ' 계약 관리' }, '관리'))));
   const b = v => el('b', null, v);
-  const foot = el('tr', null, td(b('합계')), td(''), td(''), td(b(won(T.amt)), 'n'), td(b(num(list.reduce((t, c) => t + vatOf(c.amt), 0))), 'n'), td(b(won(T.amt + list.reduce((t, c) => t + vatOf(c.amt), 0))), 'n'), td(b(won(T.conf)), 'n'), td(b(won(T.paid)), 'n'), td(b(won(T.unpaid)), 'n'), td(b(won(T.amt - T.paid)), 'n'), td(''), td(''), td(''));
+  const foot = el('tr', null, td(b('합계')), td(''), td(''), td(b(won(T.amt)), 'n'), td(b(num(list.reduce((t, c) => t + vatOf(c.amt), 0))), 'n'), td(b(won(T.amt + list.reduce((t, c) => t + vatOf(c.amt), 0))), 'n'), td(b(won(T.conf)), 'n'), td(b(won(T.unpaid)), 'n'), td(''), td(''));
   const csv = () => {
     const h = ['현장', '협력업체', '사업자번호', '공종', '계약 시작', '계약 종료', '최초 계약금액', '변경 후 계약금액(공급가액)', '부가세', '합계', '변경계약 횟수', '기성 확정 누계', '기성률(%)', '지급 누계', '미지급 기성', '잔액(계약-지급)', '지급기한(참고)'];
     const L = list.map(c => { const x = dueOf(c); return [siteName(c.k.site_id), c.v.name, bizFmt(c.v.biz_no), c.k.trade, c.k.start_date || '', c.k.end_date || '', c.orig, c.amt, vatOf(c.amt), c.amt + vatOf(c.amt), c.changes.length, c.conf, c.rate, c.paid, c.unpaid, c.amt - c.paid, x ? x.due : '']; });
@@ -133,7 +135,7 @@ function viewSubsHq(tabs, embedded) {
     el('div', { class: 'hd' }, el('div', { class: 'row between', style: 'align-items:center' },
       el('div', null, el('h2', { style: 'margin:0' }, '현장별 · 업체별 외주 현황'), el('div', { class: 'sub' }, '행을 누르면 변경계약·기성·지급·계약서를 관리합니다. 계약금액은 변경계약 반영 후 공급가액(부가세 별도)입니다.'), el('div', { class: 'ksub' }, '공급가 · VAT(10% 원미만 절사) · 합계 3열 · 미지급금은 확정 기성 − 지급 누계(공급가 기준)')),
       el('button', { type: 'button', class: 'btn', disabled: list.length ? null : true, onclick: csv }, 'CSV 다운로드'))),
-    list.length ? table(['현장', '협력업체', '공종 · 기간', '공급가(계약)', 'VAT', '합계', '기성 확정', '지급 누계', '미지급금', '잔액', '지급기한', '지급 처리', ''], rows, foot, [3, 4, 5, 6, 7, 8, 9]) : el('div', { class: 'empty' }, '등록된 외주 계약이 없습니다.'),
+    list.length ? table(['현장', '협력업체', '공종 · 기간', '공급가(계약)', 'VAT', '합계', '기성 확정 · 지급 누계', '미지급금 · 잔액', '지급 처리', ''], rows, foot, [3, 4, 5, 6, 7]) : el('div', { class: 'empty' }, '등록된 외주 계약이 없습니다.'),
     el('div', { class: 'ksub', style: 'padding:8px 16px 12px' }, '지급기한은 하도급법상 지급기한(목적물 수령일부터 60일)을 기성 확정일부터 세어 본 참고값입니다. 실제 기한은 계약 조건과 수령일을 확인하세요.')));
 
   wrap.append(newContractCard(sites, every));
