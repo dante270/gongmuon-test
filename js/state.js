@@ -1,5 +1,5 @@
 // 앱 전역 상태 (단일 인스턴스)
-import { today } from './util.js?v=20261230-6';
+import { today } from './util.js?v=20261230-7';
 
 export const emptyData = () => ({
   sites: [],
@@ -35,7 +35,7 @@ export const emptyLedger = () => ({ site: '', from: '', to: '' });
 export const emptyDbSearch = () => ({ w: '', e: '' });
 
 // v2.1 — 일보 초안 / 영수증 입력 / 기성 / 서류 상태
-export const emptyDaily = () => ({ site: '', date: today(), draft: null, draftFor: '', dirty: false, modal: null, showAllW: false, showAllE: false });
+export const emptyDaily = () => ({ site: '', date: today(), draft: null, draftFor: '', dirty: false, modal: null });
 export const emptyReceipt = () => ({ site: '', form: null, editing: null, scan: null });
 export const emptyBill = () => ({ site: '', draft: false, budgetEdit: false, item: {} });
 export const emptyDocs = () => ({ site: '', month: today().slice(0, 7), preview: null, contractOpen: false, bundleReady: false, sheetOpen: false });
@@ -50,6 +50,7 @@ export const S = {
   tab: 'daily',
   execMode: 'exec',                                             // 대표(exec) 보기 모드: 'exec' 대표 | 'hq' 본사 | 'manager' 현장소장 (모두 보기 전용)
   eqc: null,                                                    // 건설기계 임대차계약서 작성 폼 (계약 관리 → 장비계약)
+  equipExtra: {},                                               // v=20261230-7 — 장비계약: [🔍 장비 불러오기]로 회사 DB에서 불러온 장비(현장별)
   // 화면별 입력 상태
   csite: '',                                                    // 확인 탭 현장 필터
   ceoM: '',                                                     // 대표 요약 · 월별 투입비 검색월
@@ -60,13 +61,13 @@ export const S = {
   sheet: emptySheets(),
   ledger: emptyLedger(),
   dbSearch: emptyDbSearch(),
-  // v=20261230-6 — 근로계약 화면: 현장 관련 인원만 기본 표시(showAllW=회사 전체 명부 펼침), extra=회사 DB에서 검색·불러온 인원(현장별)
-  labor: { month: today().slice(0, 7), site: '', cs: '', showAllW: false, extra: {} },
+  // v=20261230-7 — 근로계약 화면: 선택 현장 관련 인원만 표시, extra=회사 DB에서 검색·불러온 인원(현장×월별)
+  labor: { month: today().slice(0, 7), site: '', cs: '', extra: {} },
   gongmu: { site: '', tab: 'safe' },
   sub: emptySub(),
   cost: emptyCost(),
   report: { month: today().slice(0, 7), site: '' },
-  masters: { sub: 'sites', workerSite: '', equipSite: '' },
+  masters: { sub: 'sites', workerSite: '', equipSite: '', equipListSite: '' },
   memo: {},                                                     // 확인 탭 수정 요청 사유
   signed: new Map(),                                            // Signed URL 캐시 (key -> {url, exp})
   realtime: 'connecting',                                       // connecting | SUBSCRIBED | CHANNEL_ERROR | ...

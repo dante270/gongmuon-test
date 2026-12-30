@@ -1,8 +1,8 @@
 // 데이터 액세스 — 모두 실제 Supabase Auth · PostgreSQL · Storage 를 사용합니다.
-import { sb, errorText } from './client.js?v=20261230-6';
-import { S, emptyData } from './state.js?v=20261230-6';
-import { BUCKET } from './config.js?v=20261230-6';
-import { safeFileName, today, nowStamp } from './util.js?v=20261230-6';
+import { sb, errorText } from './client.js?v=20261230-7';
+import { S, emptyData } from './state.js?v=20261230-7';
+import { BUCKET } from './config.js?v=20261230-7';
+import { safeFileName, today, nowStamp } from './util.js?v=20261230-7';
 
 /* ===================== 로그인 · 회사 ===================== */
 

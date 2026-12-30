@@ -1,9 +1,9 @@
 // 노무비·장비 집계 탭 — 본사 확정분 기준 월별 집계
-import { S } from '../state.js?v=20261230-6';
-import { el, col, stat, table, td, today, won, num, fg, mlabel, sortBy } from '../util.js?v=20261230-6';
-import { mySites, logWorkersOf, logEquipmentOf, workerFee } from '../derive.js?v=20261230-6';
-import { render } from '../shell.js?v=20261230-6';
-import { contractsSection } from './contracts.js?v=20261230-6';
+import { S } from '../state.js?v=20261230-7';
+import { el, col, stat, table, td, today, won, num, fg, mlabel, sortBy } from '../util.js?v=20261230-7';
+import { mySites, logWorkersOf, logEquipmentOf, workerFee } from '../derive.js?v=20261230-7';
+import { render } from '../shell.js?v=20261230-7';
+import { laborContractsEntry, contractsSection } from './contracts.js?v=20261230-7';
 
 export function viewLabor() {
   const wrap = col();
@@ -85,7 +85,9 @@ export function viewLabor() {
     null, [2, 3]));
   wrap.append(c2);
 
-  // 월별 근로계약서 (근로기준법 §17·§48·§55·§56·§60) — 서명·사본 교부
+  // 월별 근로계약서 (근로기준법 §17·§48·§55·§56·§60) — 상단 진입 카드(현장+월 · 불러오기/신규 등록·계약) + 서명·사본 교부 목록
+  const ce = laborContractsEntry();
+  if (ce) wrap.append(ce);
   const cc = contractsSection();
   if (cc) wrap.append(cc);
 

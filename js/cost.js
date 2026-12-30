@@ -3,8 +3,8 @@
 //   업체(세금계산서) 소속 출역은 노무비에 넣지 않고 참고 금액(venLab)으로만 센다.
 //   예상 남는 금액 = 도급(계약금액 + 추가공사 합의) − 투입 − 외주 계약 잔액. 앞으로 들어갈 직영 비용은 넣지 않는다.
 //   소장은 자재비·외주 기성·도급금액을 받지 않으므로 담당 현장의 노무비·장비비·경비만 계산된다. (보이기로 정한 현장의 합계는 서버 my_site_outlook)
-import { S } from './state.js?v=20261230-6';
-import { today, addD, dayDiff, pad, monthEnd, nextMonth, dshort, venKey } from './util.js?v=20261230-6';
+import { S } from './state.js?v=20261230-7';
+import { today, addD, dayDiff, pad, monthEnd, nextMonth, dshort, venKey } from './util.js?v=20261230-7';
 
 export const live = x => !x.deleted_at;
 const N = v => Number(v) || 0;

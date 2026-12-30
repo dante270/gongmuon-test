@@ -1,12 +1,14 @@
 // 일보 탭 (v2.1) — 퇴근 전 30초 컷: ① 현장 사진 여러 장(필수 · 최대 15장 · 사진별 한 줄 메모) → ② [어제 인원 그대로] 개인별 출역 명부 → ③ 장비 칩 + 오늘 금액 1칸 →
 //   ④ 오늘의 작업 내용(여러 줄 textarea, 엔터로 줄바꿈) → 제출. 개인별 원장(성명·직종·소속·공수·적용 일당·금액)은 100% 유지하고,
 //   당일 직종·일당 예외는 명부 기본을 바꾸지 않고 "오늘 하루만" 덮어쓴다 (최저임금 미달 저장 차단 — 2026년 10,320원/시).
-import { S } from '../state.js?v=20261230-6';
-import { saveDailyLog, uploadSitePhoto, getSignedUrl, updateSitePhotoCaption, deleteSitePhoto } from '../data.js?v=20261230-6';
-import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-6';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js?v=20261230-6';
-import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261230-6';
-import { render, ensureDailySite, reloadNow } from '../shell.js?v=20261230-6';
+import { S } from '../state.js?v=20261230-7';
+import { saveDailyLog, uploadSitePhoto, getSignedUrl, updateSitePhotoCaption, deleteSitePhoto } from '../data.js?v=20261230-7';
+import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-7';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js?v=20261230-7';
+import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261230-7';
+import { render, ensureDailySite, reloadNow } from '../shell.js?v=20261230-7';
+import { openNewWorkerModal } from './contracts.js?v=20261230-7';
+import { openNewEquipModal } from './equip_contract.js?v=20261230-7';
 
 // v=20261230-6 — 현장 사진은 최대 15장(권장 10~15장)까지. 사진마다 한 줄 메모(선택) 1개.
 export const MAX_DAILY_PHOTOS = 15;
@@ -82,7 +84,7 @@ function buildDraft(site, date, log) {
     .slice().sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))) : [];
   const photos = exPhotos.map(p => ({ key: 'ex:' + p.id, id: p.id, path: p.photo_path, name: p.photo_name || '',
     caption: p.caption || '', origCaption: p.caption || '', removed: false }));
-  return { site, date, logId: log ? log.id : null, workers, equipment, work: (log && log.work) || '', weather: (log && log.weather) || '맑음',
+  return { site, date, logId: log ? log.id : null, workers, equipment, work: (log && log.work) || '', weather: (log && log.weather) || '맑음', note: (log && log.note) || '',
     photos, newPhotos: [], locked: !!(log && log.status === 'confirmed') || isHQ() || isExec() || ((site && (site.status === '준공' || site.site_phase === '준공 완료')) && !log) };
 }
 
@@ -148,10 +150,10 @@ export function viewDaily() {
       el('div', { class: 'sub' }, statusNode),
       el('div', { class: 'ksub', style: 'margin-top:4px' }, '퇴근 전 30초 컷 — 사진 여러 장(최대 15장)을 찍거나 골라 올리고 [어제 인원 그대로] 한 번. 빠진 사람만 체크를 풀고 공수·당일 일당은 바꿀 사람만 눌러 고칩니다. 오늘의 작업 내용은 엔터로 줄을 바꿔 자유롭게 적습니다.')),
     el('label', { class: 'f', style: 'flex:1 1 420px; max-width:100%' }, '현장',
-      el('select', { id: 'dl-site', onchange: e => { S.daily.site = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.showAllW = false; S.daily.showAllE = false; rnd(); } },
+      el('select', { id: 'dl-site', onchange: e => { S.daily.site = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } },
         sites.map(s => el('option', { value: s.id, selected: s.id === S.daily.site }, s.name + (s.status !== '진행' ? ' (' + s.status + ')' : ''))))),
     el('label', { class: 'f', style: 'flex:0 1 220px; max-width:100%' }, '날짜',
-      el('input', { id: 'dl-date', type: 'date', value: date, max: today(), onchange: e => { if (e.target.value) { S.daily.date = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.showAllW = false; S.daily.showAllE = false; rnd(); } } }))));
+      el('input', { id: 'dl-date', type: 'date', value: date, max: today(), onchange: e => { if (e.target.value) { S.daily.date = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } } }))));
 
   if (isHQ() || isExec()) wrap.append(el('div', { class: 'note warn' }, isExec()
     ? '대표 · 보기 전용입니다. 현장소장이 올린 현장일보를 열람만 합니다. 확정·수정 요청은 본사 [확인·마감] 탭에서 합니다.'
@@ -222,17 +224,16 @@ export function viewDaily() {
   }
   drawPhoto();
   wrap.append(el('section', { class: 'card', id: 'daily-photo-card' },
-    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '① 오늘 현장 사진'),
+    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '① 오늘 현장 사진 (1장 이상 · 여러 장 가능)'),
       el('span', { class: 'chip ' + (photoCount() ? 'ok' : 'or'), id: 'dl-photo-count' }, photoCount() + ' / ' + MAX_DAILY_PHOTOS + '장 · 필수')),
     el('div', { class: 'ksub', style: 'margin-top:2px' }, '한 번에 여러 장(10~15장) 고를 수 있고, 나중에 추가 업로드·한 장씩 빼기·사진별 한 줄 메모가 됩니다. 날짜·현장 기록으로 [서류] 탭 사진대지에 자동 반영됩니다.'),
     photoBox));
 
   /* ---------- ② 출역 명부 (개인별) — 기본은 「어제 출역 + 오늘 추가분」만.
      · 어제(전일) 현장일보가 없으면(yCount 0) 목록을 비워 두고, 검색으로 추가한 인원만 보인다.
-     · [명부 전체 보기] 토글을 누를 때만 회사 명부 전체를 펼친다 (278명 도배 방지). ---------- */
+     · 전체 명부 보기 토글은 두지 않는다 — 다른 인원은 [🔍 노무자 검색·추가] 팝업에서 찾는다. ---------- */
   const yWids = new Set(yWorkers.map(y => y.worker_id).filter(Boolean));
-  const showAllW = !!S.daily.showAllW;
-  const isVisW = w => showAllW || w.present || w.manual || (yCount > 0 && !!(w.worker_id && yWids.has(w.worker_id)));
+  const isVisW = w => w.present || w.manual || (yCount > 0 && !!(w.worker_id && yWids.has(w.worker_id)));
   const visWorkers = draft.workers.filter(isVisW);
   const yesterdayBtn = el('button', { type: 'button', class: 'btn pri sm', id: 'btn-yesterday', disabled: locked || !yCount || null,
     onclick: () => {
@@ -246,16 +247,12 @@ export function viewDaily() {
     } }, '어제 인원 그대로 (' + yCount + '명)');
   // [오늘 목록 전체 체크] — 회사 DB 전체가 아니라 지금 보이는 목록(어제 출역 + 오늘 추가분) 기준으로만 켠다
   const allBtn = el('button', { type: 'button', class: 'btn sm', id: 'btn-all-roster', disabled: locked || !visWorkers.length || null,
-    onclick: () => { for (const w of visWorkers) if (!w.present) { w.present = true; w.qty = 1; w.job = w.base_job; w.wage = w.base_wage; w.reason = ''; } S.daily.dirty = true; rnd(); } }, showAllW ? '명부 전체 체크' : '오늘 목록 전체 체크');
-  // [명부 전체 보기] — 선택할 때만 회사 명부 전체를 펼친다
-  const listToggleBtn = el('button', { type: 'button', class: 'btn sm', id: 'btn-all-roster-list', 'aria-pressed': String(showAllW), disabled: !draft.workers.length || null,   // 보기 토글은 읽기 전용(본사·대표)에서도 동작
-    onclick: () => { S.daily.showAllW = !showAllW; rnd(); } }, showAllW ? '기본 목록만 보기' : '명부 전체 보기 (' + draft.workers.length + '명)');
+    onclick: () => { for (const w of visWorkers) if (!w.present) { w.present = true; w.qty = 1; w.job = w.base_job; w.wage = w.base_wage; w.reason = ''; } S.daily.dirty = true; rnd(); } }, '오늘 목록 전체 체크');
 
   const wlist = el('div', { id: 'wlist', class: 'wlist' });
   if (!visWorkers.length) wlist.append(el('div', { class: 'empty', id: 'wlist-empty', style: 'padding:10px 2px' },
-    showAllW ? '회사 명부에 근로자가 없습니다 — [근로계약]에서 근로자를 등록하세요.'
-      : yCount ? '아직 오늘 출역 명부가 비어 있습니다 — [🔍 노무자 검색·추가]에서 인원을 찾아 추가하거나 [어제 인원 그대로]를 누르세요.'
-        : '전일 기록이 없습니다 — [🔍 노무자 검색·추가]로 오늘 투입 인원을 찾아 추가하세요.'));
+    yCount ? '아직 오늘 출역 명부가 비어 있습니다 — [🔍 노무자 검색·추가]에서 인원을 찾아 추가하거나 [어제 인원 그대로]를 누르세요.'
+      : '전일 기록이 없습니다 — [🔍 노무자 검색·추가]로 오늘 투입 인원을 찾아 추가하세요.'));
   for (const w of visWorkers) {
     const ov = isOverride(w);
     const amt = Math.round((Number(w.qty) || 0) * (Number(w.wage) || 0));
@@ -298,16 +295,15 @@ export function viewDaily() {
     el('div', { class: 'row between' },
       el('h2', { style: 'margin:0' }, '② 출역 명부 (개인별)'),
       el('div', null, el('b', { id: 'daily-people', style: 'font-size:20px' }, t.people + '명'), ' ', el('span', { class: 'ksub', id: 'daily-gongsu' }, '· ' + fg(t.gongsu) + '공수'))),
+    el('div', { class: 'ksub', id: 'dbnote-w', style: 'margin-top:2px' }, '회사 DB 상시 유지 · 전일 미출역·타 현장 인원은 [🔍 노무자 검색·추가]에서 찾아 변동사항 확인 후 투입합니다.'),
     el('div', { class: 'row', style: 'margin:6px 0 4px;align-items:center;gap:8px' },
-      yesterdayBtn, allBtn, listToggleBtn,
+      yesterdayBtn, allBtn,
       el('button', { type: 'button', class: 'btn sm pri', id: 'btn-dbsearch-worker', onclick: openWorkerSearch }, '🔍 노무자 검색·추가'),
       !locked ? el('button', { type: 'button', class: 'btn sm', id: 'btn-add-manual', onclick: addManual }, '+ 명부 외 인원') : null),
     // 목록이 비었을 때는 wlist-empty 한 줄만 보여 준다 (같은 안내문이 두 번 찍히지 않게)
     visWorkers.length ? el('div', { class: 'ksub', id: 'roster-hint', style: 'margin-bottom:6px' }, yCount
-      ? (showAllW ? '전일(' + dshort(yest).slice(5) + ') 출역 ' + yCount + '명 + 명부 전체 ' + visWorkers.length + '명을 보고 있습니다 — 체크한 인원만 오늘 출역에 들어갑니다.'
-        : '어제(' + dshort(yest).slice(5) + ') 출역 ' + yCount + '명과 오늘 추가한 인원만 보입니다 — 지금 ' + visWorkers.length + '명. 전체 명부는 [명부 전체 보기] 또는 [🔍 노무자 검색·추가]에서 이름·직종·소속·전화번호(뒷자리)·생년월일로 찾아 추가하세요.')
-      : (showAllW ? '전일 기록이 없어 명부 전체(' + visWorkers.length + '명)를 보고 있습니다 — 체크한 인원만 오늘 출역에 들어갑니다.'
-        : '전일(' + dshort(yest).slice(5) + ') 기록이 없어 오늘 추가한 ' + visWorkers.length + '명만 보입니다.')) : null,
+      ? '어제(' + dshort(yest).slice(5) + ') 출역 ' + yCount + '명과 오늘 추가한 인원만 보입니다 — 지금 ' + visWorkers.length + '명. 다른 인원은 [🔍 노무자 검색·추가]에서 이름·직종·소속·전화번호(뒷자리)·생년월일로 찾아 추가하세요.'
+      : '전일(' + dshort(yest).slice(5) + ') 기록이 없어 오늘 추가한 ' + visWorkers.length + '명만 보입니다.') : null,
     wlist,
     t.ovN ? el('div', { class: 'note warn', id: 'daily-ov-warn', style: 'margin-top:10px' }, '당일 단가 변경 ', el('b', null, t.ovN + '명'),
       ' — 명부 기본 일당은 그대로 두고 오늘 하루만 적용합니다. 제출하면 단가 변경 확인서·임금명세서(§48)에 자동 반영됩니다.') : null,
@@ -336,7 +332,11 @@ export function viewDaily() {
     const all = S.data.workers.filter(w => !q || wMatch(w, q));
     const list = all.slice(0, SEARCH_LIMIT);
     if (!q) { box.replaceChildren(el('div', { class: 'ksub' }, '이름·직종·소속·전화번호(뒷자리)·생년월일(850312 / 1985-03-12)로 검색하면 회사 DB 인원이 나옵니다 (최대 ' + SEARCH_LIMIT + '명 · 전일 미출역 · 타 현장 · 오늘 미투입 표시).')); return; }
-    if (!list.length) { box.replaceChildren(el('div', { class: 'ksub' }, '검색어와 맞는 인원이 회사 DB에 없습니다.')); return; }
+    if (!list.length) {
+      box.replaceChildren(el('div', { class: 'ksub', id: 'dbw-empty' }, '검색어와 맞는 인원이 회사 DB에 없습니다 — 신규로 등록하고 이 현장 근로계약서를 바로 쓰세요.'),
+        !locked ? el('div', { style: 'margin-top:6px' }, el('button', { type: 'button', class: 'btn sm pri', id: 'dbw-new-empty', onclick: () => { closeModal(); openNewWorkerFromDaily(stt.w); } }, '+ 검색한 이름으로 신규 등록·계약')) : null);
+      return;
+    }
     box.replaceChildren(
       el('div', { class: 'ksub', id: 'dbw-count' }, '검색 결과 ' + all.length + '명' + (all.length > SEARCH_LIMIT ? ' 중 상위 ' + SEARCH_LIMIT + '명 표시 — 검색어를 좁혀 보세요.' : '')),
       ...list.map(w => {
@@ -359,7 +359,11 @@ export function viewDaily() {
     const all = S.data.equipment.filter(x => !q || nrm([x.kind, x.spec, x.vendor, x.reg_no, x.op_name, x.op_phone].join(' ')).includes(q));
     const list = all.slice(0, SEARCH_LIMIT);
     if (!q) { box.replaceChildren(el('div', { class: 'ksub' }, '장비 종류·규격·업체명·차량번호·운전원(연락처)으로 검색하면 회사 DB 장비가 나옵니다 (최대 ' + SEARCH_LIMIT + '대).')); return; }
-    if (!list.length) { box.replaceChildren(el('div', { class: 'ksub' }, '검색어와 맞는 장비가 회사 DB에 없습니다.')); return; }
+    if (!list.length) {
+      box.replaceChildren(el('div', { class: 'ksub', id: 'dbe-empty' }, '검색어와 맞는 장비가 회사 DB에 없습니다 — 신규로 등록하고 이 현장 장비계약서를 바로 쓰세요.'),
+        !locked ? el('div', { style: 'margin-top:6px' }, el('button', { type: 'button', class: 'btn sm pri', id: 'dbe-new-empty', onclick: () => { closeModal(); openNewEquipFromDaily(stt.e); } }, '+ 신규 장비 등록·계약')) : null);
+      return;
+    }
     box.replaceChildren(
       el('div', { class: 'ksub', id: 'dbe-count' }, '검색 결과 ' + all.length + '대' + (all.length > SEARCH_LIMIT ? ' 중 상위 ' + SEARCH_LIMIT + '대 표시 — 검색어를 좁혀 보세요.' : '')),
       ...list.map(x => {
@@ -377,13 +381,38 @@ export function viewDaily() {
       }));
   }
   // ②-b 중간 검색 카드 대신, 각 섹션의 [검색·추가] 버튼 → 팝업(모달)으로 검색·변동사항 확인 후 추가한다.
+  // 검색 결과 없음(또는 하단 보조 버튼) → 신규 등록·계약으로 바로 이동 (회사 DB 자동 등록 + 이 현장 계약서 작성)
+  function openNewWorkerFromDaily(q) {
+    const text = String(q || '').trim();
+    openNewWorkerModal(S.daily.site, today().slice(0, 7), { prefill: text, onCreated: created => {
+      const d = S.daily.draft;
+      if (!d || d.locked) return;
+      if (d.workers.some(w => w.worker_id === created.id || (!w.worker_id && w.name === created.name))) return;
+      const L = blankLine(created); L.present = true;
+      d.workers.push(L); S.daily.dirty = true; render();
+    } });
+  }
+  function openNewEquipFromDaily(q) {
+    const text = String(q || '').trim();
+    openNewEquipModal(S.daily.site, { prefill: text, onCreated: created => {
+      const d = S.daily.draft;
+      if (!d || d.locked) return;
+      if (d.equipment.some(e => e.equipment_id === created.id)) return;
+      const def = created.monthly ? Math.round((Number(created.month_rate) || 0) / 30) : (Number(created.day_rate) || 0);
+      d.equipment.push({ key: created.id, equipment_id: created.id, name: eqLabel(created.kind, created.spec), kind: created.kind || '', spec: created.spec || '', reg_no: created.reg_no || '', vendor: created.vendor || '', op_name: created.op_name || '', op_phone: created.op_phone || '',
+        day_rate: Number(created.day_rate) || 0, month_rate: Number(created.month_rate) || 0, default_amt: def, on: true, amount: def, basis: created.monthly ? 'month30' : 'day' });
+      S.daily.dirty = true; render();
+    } });
+  }
   function openWorkerSearch() {
     const res = el('div', { class: 'dbres', id: 'dbres-w' });
     const inp = el('input', { id: 'dl-db-w', type: 'search', value: stt.w || '', placeholder: '성명 · 직종 · 소속 · 전화번호(뒷자리) · 생년월일(850312 / 1985-03-12)', 'aria-label': '노무자 검색 (회사 DB)',
       oninput: e => { stt.w = e.target.value; drawW(res); } });
     openModal('🔍 노무자 검색 · 추가 (회사 DB)', el('div', { class: 'col', style: 'gap:8px' },
-      el('div', { class: 'sub' }, '전일 미출역 · 타 현장 · 오늘 미투입 인원을 회사 전체 명부에서 찾아 불러옵니다. 기본 직종 · 일당 · 소속을 확인하고 「변동사항 확인 완료」 체크를 거쳐 오늘 출역 명단에 추가합니다.'),
-      el('label', { class: 'f' }, '검색어', inp), res), [el('button', { type: 'button', class: 'btn', id: 'dbsearch-close', onclick: closeModal }, '닫기')]);
+      el('div', { class: 'sub' }, '전일 미출역 · 타 현장 · 오늘 미투입 인원을 회사 전체 DB에서 찾아 불러옵니다. 기본 직종 · 일당 · 소속을 확인하고 「변동사항 확인 완료」 체크를 거쳐 오늘 출역 명단에 추가합니다.'),
+      el('label', { class: 'f' }, '검색어', inp), res),
+      [el('button', { type: 'button', class: 'btn', id: 'dbsearch-close', onclick: closeModal }, '닫기'),
+        !locked ? el('button', { type: 'button', class: 'btn sm pri', id: 'dbw-new', onclick: () => { closeModal(); openNewWorkerFromDaily(stt.w); } }, '+ 검색한 이름으로 신규 등록·계약') : null]);
     drawW(res); setTimeout(() => inp.focus(), 30);
   }
   function openEquipSearch() {
@@ -391,19 +420,18 @@ export function viewDaily() {
     const inp = el('input', { id: 'dl-db-e', type: 'search', value: stt.e || '', placeholder: '장비 종류·규격 · 업체명 · 차량번호 · 운전원 · 전화번호', 'aria-label': '장비 검색 (회사 DB)',
       oninput: e => { stt.e = e.target.value; drawE(res); } });
     openModal('🔍 장비 검색 · 추가 (회사 DB)', el('div', { class: 'col', style: 'gap:8px' },
-      el('div', { class: 'sub' }, '회사 전체 장비 명부에서 종류 · 규격 · 업체명 · 차량번호 · 운전원(연락처)으로 찾습니다. 기본 단가(일대 또는 월대 ÷ 30)를 확인하고 「변동사항 확인 완료」 체크를 거쳐 오늘 장비 목록에 추가합니다.'),
-      el('label', { class: 'f' }, '검색어', inp), res), [el('button', { type: 'button', class: 'btn', id: 'dbsearch-close', onclick: closeModal }, '닫기')]);
+      el('div', { class: 'sub' }, '회사 전체 DB에서 종류 · 규격 · 업체명 · 차량번호 · 운전원(연락처)으로 찾습니다. 기본 단가(일대 또는 월대 ÷ 30)를 확인하고 「변동사항 확인 완료」 체크를 거쳐 오늘 장비 목록에 추가합니다.'),
+      el('label', { class: 'f' }, '검색어', inp), res),
+      [el('button', { type: 'button', class: 'btn', id: 'dbsearch-close', onclick: closeModal }, '닫기'),
+        !locked ? el('button', { type: 'button', class: 'btn sm pri', id: 'dbe-new', onclick: () => { closeModal(); openNewEquipFromDaily(stt.e); } }, '+ 신규 장비 등록·계약') : null]);
     drawE(res); setTimeout(() => inp.focus(), 30);
   }
 
   /* ---------- ③ 장비 등록 — 기본은 「어제 사용 장비 + 오늘 체크·추가한 장비」만 (회사 DB 108대는 위 검색창에서) ---------- */
   const yEqLines = yLog ? logEquipmentOf(yLog.id).filter(x => !x.monthly) : [];
   const yEqHit = e => yEqLines.some(x => (x.equipment_id ? (x.equipment_id === e.equipment_id || x.equipment_id === e.key) : (x.name === e.name || e.key === 'e:' + x.name)));
-  // 어제(전일) 사용 장비가 없으면 목록을 비워 두고, 검색으로 추가한 장비(on)만 보인다. [장비 전체 보기] 토글 때만 108대 전체를 펼친다.
-  const showAllE = !!S.daily.showAllE;
-  const visEqs = showAllE ? draft.equipment : draft.equipment.filter(e => e.on || (yEqLines.length > 0 && yEqHit(e)));
-  const allEqBtn = el('button', { type: 'button', class: 'btn sm', id: 'btn-all-equip-list', 'aria-pressed': String(showAllE), disabled: !draft.equipment.length || null,   // 보기 토글은 읽기 전용에서도 동작
-    onclick: () => { S.daily.showAllE = !showAllE; rnd(); } }, showAllE ? '기본 장비만 보기' : '장비 전체 보기 (' + draft.equipment.length + '대)');
+  // 어제(전일) 사용 장비가 없으면 목록을 비워 두고, 검색으로 추가한 장비(on)만 보인다. 전체 보기 토글은 두지 않는다.
+  const visEqs = draft.equipment.filter(e => e.on || (yEqLines.length > 0 && yEqHit(e)));
   const chipsBox = el('div', { class: 'tgs', id: 'eqchips', style: 'margin-top:6px' });
   const eqRows = el('div', { class: 'eqrows', id: 'eqrows' });
   visEqs.forEach(e => {
@@ -416,7 +444,7 @@ export function viewDaily() {
       el('span', { class: 'tg-m' }, ' · ' + (e.vendor || '업체 미입력') + ' · ' + (e.reg_no || '번호 없음')),
       ' ', el('small', null, num(e.default_amt))));
   });
-  if (!S.data.equipment.length) chipsBox.append(el('span', { class: 'ksub' }, '장비 명부가 비어 있습니다 — [장비계약]에서 장비를 등록하세요.'));
+  if (!S.data.equipment.length) chipsBox.append(el('span', { class: 'ksub' }, '회사 DB 장비가 없습니다 — [장비계약]에서 장비를 등록하세요.'));
   else if (!visEqs.length) chipsBox.append(el('div', { class: 'ksub', id: 'eqchips-empty' }, yEqLines.length
     ? '어제 사용한 장비가 없습니다 — [🔍 장비 검색·추가]에서 오늘 쓸 장비를 찾아 추가하세요.'
     : '전일 기록이 없습니다 — [🔍 장비 검색·추가]로 오늘 투입 장비를 찾아 추가하세요.'));
@@ -437,7 +465,8 @@ export function viewDaily() {
   });
   wrap.append(el('section', { class: 'card', id: 'equip-card' },
     el('div', { class: 'row between', style: 'gap:8px 12px' }, el('h2', { style: 'margin:0' }, '③ 장비 등록'),
-      el('div', { class: 'row', style: 'align-items:center;gap:8px' }, el('button', { type: 'button', class: 'btn sm pri', id: 'btn-dbsearch-equip', onclick: openEquipSearch }, '🔍 장비 검색·추가'), allEqBtn, el('b', { id: 'daily-eq', style: 'font-size:20px' }, t.eqN + '대'))),
+      el('div', { class: 'row', style: 'align-items:center;gap:8px' }, el('button', { type: 'button', class: 'btn sm pri', id: 'btn-dbsearch-equip', onclick: openEquipSearch }, '🔍 장비 검색·추가'), el('b', { id: 'daily-eq', style: 'font-size:20px' }, t.eqN + '대'))),
+    el('div', { class: 'ksub', id: 'dbnote-e', style: 'margin-top:2px' }, '회사 DB 상시 유지 · 전일 미투입·타 현장 장비는 [🔍 장비 검색·추가]에서 찾아 변동사항 확인 후 투입합니다.'),
     chipsBox,
     visEqs.length ? el('div', { class: 'ksub', style: 'margin-top:8px' }, '기본단가 = 일대 단가 또는 월대 ÷ 30. 반일·야근 등으로 다르면 아래 ', el('b', null, '오늘 금액'), ' 한 칸만 고치세요.') : null,
     eqRows));
@@ -447,10 +476,19 @@ export function viewDaily() {
   const workInp = el('textarea', { class: 'workline', id: 'dl-work', rows: '5', value: draft.work || '', disabled: locked || null,
     placeholder: '예: 2층 슬래브 거푸집 조립\n3층 벽체 철근 배근\n현장 내 자재 정리·양생', 'aria-label': '오늘의 작업 내용 (엔터로 줄을 바꿔 자유롭게 작성)',
     oninput: ev => { draft.work = ev.target.value; S.daily.dirty = true; autoGrow(ev.target); } });
+  // 날씨 · 특이사항 — 시제품(현장일보)과 같은 구성 (날씨 칩 4개 · 특이사항 한 줄)
+  const weatherBox = el('div', { class: 'tgs', id: 'dl-weather', style: 'margin:0 0 4px' },
+    ['맑음', '흐림', '비', '눈'].map(w => el('button', { type: 'button', class: 'tg', 'aria-pressed': String((draft.weather || '맑음') === w), disabled: locked || null,
+      onclick: () => { draft.weather = w; S.daily.dirty = true; rnd(); } }, w)));
+  const noteInp = el('input', { class: 'workline', id: 'dl-note', type: 'text', value: draft.note || '', disabled: locked || null,
+    placeholder: '특이사항 (선택) — 예: 타설 18시 완료', 'aria-label': '특이사항', style: 'min-height:44px;height:44px;font-size:14.5px;font-weight:600',
+    oninput: ev => { draft.note = ev.target.value; S.daily.dirty = true; } });
   wrap.append(el('section', { class: 'card', id: 'daily-work-card' },
     el('h2', null, '④ 오늘의 작업 내용'),
-    el('div', { class: 'ksub', style: 'margin:-2px 0 6px' }, '오늘의 작업 내용 (엔터로 줄을 바꿔 자유롭게 작성)'),
+    el('div', { class: 'ksub', style: 'margin:-2px 0 6px' }, '날씨 · 공정별 작업 내용 (여러 줄) · 특이사항'),
+    el('div', { class: 'ksub', style: 'margin:0 0 2px' }, '날씨'), weatherBox,
     workInp,
+    el('div', { class: 'ksub', style: 'margin:8px 0 2px' }, '특이사항 (선택)'), noteInp,
     el('div', { class: 'ksub', style: 'margin-top:4px' }, '한 줄에 하나씩 적어도 되고 문단으로 적어도 됩니다. 줄바꿈은 저장·보기(확인·마감 포함)에서 그대로 유지됩니다.')));
   requestAnimationFrame(() => autoGrow(workInp));
 
@@ -477,7 +515,7 @@ export function viewDaily() {
       return;
     }
     const payload = {
-      is_off: false, weather: draft0.weather || '맑음', work: draft0.work || '', note: null,
+      is_off: false, weather: draft0.weather || '맑음', work: draft0.work || '', note: draft0.note || null,
       workers: draft0.workers.filter(w => w.present && (Number(w.qty) || 0) > 0).map(w => ({
         worker_id: w.worker_id || null, name: w.name, job: w.job || null, org: w.org || null, pay_type: w.pay_type || '직영',
         work_qty: Number(w.qty) || 0, is_overtime: Number(w.qty) === 1.5, is_night: Number(w.qty) === 2.0, is_manual: w.manual || ![1, 1.5, 2].includes(Number(w.qty)),

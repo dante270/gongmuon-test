@@ -1,9 +1,9 @@
 // 신고 자료 탭 (본사 전용) — 확정된 출역으로 일용근로자 근로내용 등 신고용 표 만들기
-import { S } from '../state.js?v=20261230-6';
-import { el, col, table, td, today, won, num, fg, mlabel, downloadCsv, dlabel, sortBy, pad } from '../util.js?v=20261230-6';
-import { mySites, siteName, logWorkersOf, workerFee } from '../derive.js?v=20261230-6';
-import { nextMonth, monthEnd } from '../util.js?v=20261230-6';
-import { render } from '../shell.js?v=20261230-6';
+import { S } from '../state.js?v=20261230-7';
+import { el, col, table, td, today, won, num, fg, mlabel, downloadCsv, dlabel, sortBy, pad } from '../util.js?v=20261230-7';
+import { mySites, siteName, logWorkersOf, workerFee } from '../derive.js?v=20261230-7';
+import { nextMonth, monthEnd } from '../util.js?v=20261230-7';
+import { render } from '../shell.js?v=20261230-7';
 
 export function viewReport() {
   const wrap = col();

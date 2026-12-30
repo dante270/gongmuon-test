@@ -1,14 +1,15 @@
 // 명부·현장 관리 탭 — 현장 등록(Starter 한도 안내)·소장 초대/배정·근로자/장비 명부
-import { S } from '../state.js?v=20261230-6';
-import { sb, errorText } from '../client.js?v=20261230-6';
-import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-6';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261230-6';
-import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261230-6';
-import { createWorker, createEquipment, updateRow } from '../data.js?v=20261230-6';
-import { venIn } from './subcon.js?v=20261230-6';
-import { openEquipContractModal } from './equip_contract.js?v=20261230-6';
-import { openContractModal } from './contracts.js?v=20261230-6';
-import { render, reloadNow } from '../shell.js?v=20261230-6';
+import { S } from '../state.js?v=20261230-7';
+import { sb, errorText } from '../client.js?v=20261230-7';
+import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-7';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261230-7';
+import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261230-7';
+import { createWorker, createEquipment, updateRow } from '../data.js?v=20261230-7';
+import { venIn } from './subcon.js?v=20261230-7';
+import { live } from '../cost.js?v=20261230-7';
+import { openEquipContractModal, openEquipContractEditor, equipContractsEntry } from './equip_contract.js?v=20261230-7';
+import { openContractModal, laborContractsEntry, contractsSection } from './contracts.js?v=20261230-7';
+import { render, reloadNow } from '../shell.js?v=20261230-7';
 
 export function viewMasters() {
   if (!isHQ() && !isExec() && S.masters.sub === 'sites') S.masters.sub = 'workers';
@@ -301,191 +302,77 @@ export function viewSites() {
   return box;
 }
 
-/* ===================== 근로자 ===================== */
-
+/* ===================== 근로계약 (근로자) ===================== */
+// v=20261230-7 — 근로자 등록 단독 카드·근로자 명부(전체)를 폐기. 상단 진입 카드(현장+월 → [🔍 근로자 불러오기] · [+ 신규 등록·계약])와
+//   하단 이 현장 근로계약 목록만 표시한다 (contracts.js laborContractsEntry / contractsSection).
 export function viewWorkers() {
   const box = col();
-  const sites = mySites();
-  const viewAll = isHQ() || isExec();
-  const siteOpt = viewAll
-    ? el('select', { id: 'wk-site' }, el('option', { value: '' }, '주 현장 없음'), allSites().map(s => el('option', { value: s.id, selected: s.id === S.masters.workerSite }, s.name)))
-    : el('select', { id: 'wk-site' }, sites.map(s => el('option', { value: s.id, selected: s.id === (S.masters.workerSite || (sites[0] && sites[0].id)) }, s.name)));
-  if (!viewAll) { if (!S.masters.workerSite || !sites.some(s => s.id === S.masters.workerSite)) S.masters.workerSite = sites[0] ? sites[0].id : ''; }
-  siteOpt.value = viewAll ? (S.masters.workerSite || '') : S.masters.workerSite;
-  siteOpt.addEventListener('change', e => { S.masters.workerSite = e.target.value; });
-
-  const f = {
-    name: el('input', { id: 'wk-name', placeholder: '이름' }),
-    job: el('input', { id: 'wk-job', placeholder: '직종 (예: 철근공)' }),
-    pay_type: el('select', { id: 'wk-pay' }, WORKER_PAY_TYPES.map(v => el('option', { value: v }, v === '사무소' ? '사무소(인력사무소)' : v))),
-    org: el('input', { id: 'wk-org', placeholder: '소속(인력사무소·업체명, 직영이면 비움)' }),
-    wage: moneyInput({ id: 'wk-wage', placeholder: '일당 (예: 240,000)' }),
-    phone: el('input', { id: 'wk-phone', placeholder: '010-0000-0000', inputmode: 'tel' }),
-    birth: el('input', { id: 'wk-birth', type: 'date' }),
-  };
-  let regBusy = false;
-  const siteNameOf = id => { const s = (allSites().find(x => x.id === id) || mySites().find(x => x.id === id) || {}); return s.name || ''; };
-  const addBtn = el('button', { type: 'button', class: 'btn', id: 'wk-add' }, '근로자 등록');
-  const addContractBtn = el('button', { type: 'button', class: 'btn pri', id: 'wk-add-contract', title: '등록한 근로자를 그 현장·이 달 근로계약서 작성 폼에 바로 불러옵니다' }, '등록 후 바로 근로계약서 작성');
-  // v=20261230-6 — 근로자 등록과 해당 현장 근로계약서 작성을 한 번에 (원스톱)
-  const registerWorker = async thenContract => {
-    if (regBusy) return;
-    const name = f.name.value.trim();
-    if (!name) { flash('근로자 이름을 입력해 주세요.', 'warn'); f.name.focus(); return; }
-    const siteId = siteOpt.value || '';
-    if (!isHQ() && !siteId) { flash('배정된 현장이 없어 신규 등록할 수 없습니다.', 'warn'); return; }
-    const payType = f.pay_type.value;
-    const payload = {
-      company_id: S.company.id, name, job: f.job.value.trim() || null, pay_type: payType,
-      org: payType === '직영' ? '직영' : (f.org.value.trim() || payType),
-      wage: Math.max(0, Math.round(unc(f.wage.value))),
-      phone: f.phone.value.trim() || null, birth: f.birth.value || null,
-      site_id: siteId || null,
-    };
-    if (!isHQ()) { payload.from_site = siteId; payload.from_by = who(); }
-    regBusy = true;
-    addBtn.disabled = true; addContractBtn.disabled = true;
-    const pressed = thenContract ? addContractBtn : addBtn;
-    const label0 = pressed.textContent;
-    pressed.textContent = '등록 중…';
-    const res = await createWorker(payload);
-    regBusy = false;
-    addBtn.disabled = false; addContractBtn.disabled = false; pressed.textContent = label0;
-    if (!res.ok) { flash('근로자를 등록하지 못했습니다: ' + res.message, 'bad'); return; }
-    flash(name + ' 님을 근로자 명부에 등록했습니다.' + (thenContract ? ' 이어서 ' + (siteNameOf(siteId) || '현장') + ' 근로계약서를 작성합니다.' : ''));
-    await reloadNow();
-    if (thenContract) {
-      const created = (S.data.workers || []).find(w => w.id === res.id)
-        || Object.assign({ id: res.id || ('new-' + Date.now()), active: true, addr: null, bank: null, acct: null, holder: null }, payload);
-      const month = today().slice(0, 7);
-      openContractModal(created, month, siteId || created.site_id || '', null);
-    }
-  };
-  addBtn.addEventListener('click', () => registerWorker(false));
-  addContractBtn.addEventListener('click', () => registerWorker(true));
-
-  // 대표 · 보기 전용 — 근로자 등록 폼은 숨김
-  if (!isExec()) box.append(el('section', { class: 'card' },
-    el('h2', null, '근로자 등록'),
-    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, ((isHQ() || isExec())
-      ? '회사 공용 근로자 명부입니다. 여기서 등록한 근로자는 모든 현장의 출역 입력에서 고를 수 있습니다.'
-      : '현장소장이 등록하는 근로자는 [등록 현장]에 연결되어 본사 확인 대상이 됩니다(현장 신규 등록).') + ' 등록과 동시에 그 현장 근로계약서까지 쓰려면 [등록 후 바로 근로계약서 작성]을 누르세요.'),
-    el('div', { class: 'row' },
-      el('label', { class: 'f' }, '이름 *', f.name), el('label', { class: 'f' }, '직종', f.job), el('label', { class: 'f' }, '소속 구분', f.pay_type),
-      el('label', { class: 'f' }, '소속(사무소·업체명)', f.org)),
-    el('div', { class: 'row' },
-      el('label', { class: 'f' }, '기본 일당 (원)', f.wage), el('label', { class: 'f' }, '연락처', f.phone), el('label', { class: 'f' }, '생년월일', f.birth),
-      el('label', { class: 'f' }, isHQ() ? '주 현장 (선택)' : '등록 현장 *', siteOpt)),
-    el('div', { class: 'row', style: 'margin-top:8px' }, addBtn, addContractBtn)));
-
-  const workers = S.data.workers || [];
-  const card = el('section', { class: 'card flat', id: 'wk-roster-card' },
-    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '근로자 명부 (' + workers.length + '명) · 회사 전체'),
-      el('div', { class: 'sub' }, '회사 전체 명부는 기본으로 접혀 있습니다 — 아래 [근로계약서] 목록은 선택한 현장에 배정·출역·계약 이력이 있는 인원만 먼저 보여 줍니다.' + ((isHQ() || isExec()) ? '' : ' 연락처는 내 현장에 소속되거나 출역한 근로자만 보입니다.'))));
-  if (!workers.length) card.append(el('div', { class: 'empty' }, '등록된 근로자가 없습니다.'));
-  else card.append(el('details', { id: 'wk-roster-all' },
-    el('summary', null, '회사 전체 근로자 명부 보기 (' + workers.length + '명)'),
-    table(['이름', '직종', '구분', '소속', '일당', '연락처', '등록 경로', ''], workers.map(w => el('tr', null,
-      td(el('b', null, w.name)), td(w.job || '—'), td(w.pay_type), td(w.org || '—'), td(num(w.wage), 'n'), td(w.phone || '—'),
-      td(w.from_site ? chips([['warn', '현장 신규 등록']]) : '본사'),
-      td(isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': w.name + ' 삭제', onclick: async () => {
-        if (!window.confirm(w.name + ' 님을 근로자 명부에서 지울까요?')) return;
-        const { data, error } = await sb.from('workers').delete().eq('id', w.id).select('id');
-        if (error) { flash('지우지 못했습니다: ' + errorText(error), 'bad'); return; }
-        if (!data || !data.length) { flash('지울 권한이 없습니다.', 'bad'); return; }
-        flash(w.name + ' 님을 명부에서 지웠습니다.');
-        await reloadNow();
-      } }, '삭제') : ''))))));
-  box.append(card);
+  const en = laborContractsEntry();
+  if (en) box.append(en);
+  const cc = contractsSection();
+  if (cc) box.append(cc);
+  if (!en) box.append(el('div', { class: 'card empty' }, '현장이 없어 근로계약을 작성할 수 없습니다. 본사가 현장을 먼저 등록하고 소장을 배정해야 합니다.'));
   return box;
 }
 
-/* ===================== 장비 ===================== */
-
+/* ===================== 장비계약 (장비) ===================== */
+// v=20261230-7 — 장비 등록 단독 카드·회사 전체 장비 명부를 폐기. 상단 진입 카드(현장 → [🔍 장비 불러오기] · [+ 신규 장비 등록·계약])와
+//   하단 이 현장 장비계약 목록(등록·일대 투입·월대 계약·DB 불러옴)만 표시한다.
 export function viewEquipment() {
   const box = col();
-  const sites = mySites();
-  const viewAll = isHQ() || isExec();
-  const siteOpt = viewAll
-    ? el('select', { id: 'eq-site' }, el('option', { value: '' }, '주 현장 없음'), allSites().map(s => el('option', { value: s.id, selected: s.id === S.masters.equipSite }, s.name)))
-    : el('select', { id: 'eq-site' }, sites.map(s => el('option', { value: s.id, selected: s.id === (S.masters.equipSite || (sites[0] && sites[0].id)) }, s.name)));
-  if (!viewAll) { if (!S.masters.equipSite || !sites.some(s => s.id === S.masters.equipSite)) S.masters.equipSite = sites[0] ? sites[0].id : ''; }
-  siteOpt.value = viewAll ? (S.masters.equipSite || '') : S.masters.equipSite;
-  siteOpt.addEventListener('change', e => { S.masters.equipSite = e.target.value; });
-
-  const KINDS = ['굴착기', '지게차', '기중기', '덤프트럭', '카고크레인', '고소작업차', '사다리차', '콘크리트펌프', '살수차', '기타'];
-  const f = {
-    kind: el('input', { id: 'eq-kind', placeholder: '예: 굴착기', list: 'eq-kind-list' }),
-    spec: el('input', { id: 'eq-spec', placeholder: '규격 (예: 0.6㎥, 25t)' }),
-    reg_no: el('input', { id: 'eq-reg', placeholder: '등록번호/차량번호' }),
-    vendor: venIn({ id: 'eq-vendor', placeholder: '업체명' }, '장비'),
-    day_rate: moneyInput({ id: 'eq-day', placeholder: '1일 임대료 (원)' }),
-    monthly: el('input', { id: 'eq-monthly', type: 'checkbox' }),
-    month_rate: moneyInput({ id: 'eq-month', placeholder: '월대 금액 (원)' }),
-    op_name: el('input', { id: 'eq-op', placeholder: '운전원 이름' }),
-    op_phone: el('input', { id: 'eq-opphone', placeholder: '운전원 연락처', inputmode: 'tel' }),
-  };
-  const datalist = el('datalist', { id: 'eq-kind-list' }, KINDS.map(k => el('option', { value: k })));
-
-  const addBtn = el('button', { type: 'button', class: 'btn pri', id: 'eq-add', onclick: async () => {
-    const kind = f.kind.value.trim();
-    if (!kind) { flash('장비 종류를 입력해 주세요.', 'warn'); f.kind.focus(); return; }
-    const siteId = siteOpt.value || '';
-    if (!isHQ() && !siteId) { flash('배정된 현장이 없어 신규 등록할 수 없습니다.', 'warn'); return; }
-    const payload = {
-      company_id: S.company.id, kind, spec: f.spec.value.trim() || null, reg_no: f.reg_no.value.trim() || null,
-      vendor: f.vendor.value.trim() || null,
-      day_rate: Math.max(0, Math.round(unc(f.day_rate.value))), monthly: !!f.monthly.checked,
-      month_rate: Math.max(0, Math.round(unc(f.month_rate.value))),
-      op_name: f.op_name.value.trim() || null, op_phone: f.op_phone.value.trim() || null,
-      site_id: siteId || null,
-    };
-    if (!isHQ()) { payload.from_site = siteId; payload.from_by = who(); }
-    addBtn.disabled = true; addBtn.textContent = '등록 중…';
-    const res = await createEquipment(payload);
-    addBtn.disabled = false; addBtn.textContent = '장비 등록';
-    if (!res.ok) { flash('장비를 등록하지 못했습니다: ' + res.message, 'bad'); return; }
-    flash(kind + ' ' + f.spec.value.trim() + ' 장비를 명부에 등록했습니다.');
-    await reloadNow();
-  } }, '장비 등록');
-
-  // 대표 · 보기 전용 — 장비 등록 폼은 숨김
-  if (!isExec()) box.append(el('section', { class: 'card' },
-    el('h2', null, '장비 등록'),
-    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '회사 공용 장비 명부입니다. 건설기계·화물차의 1일 임대료나 월대 금액을 적어 두면 출역·작업일보에서 금액이 자동으로 들어갑니다.'),
-    el('div', { class: 'row' },
-      el('label', { class: 'f' }, '종류 *', f.kind), datalist,
-      el('label', { class: 'f' }, '규격', f.spec), el('label', { class: 'f' }, '등록번호/차량번호', f.reg_no),
-      el('label', { class: 'f' }, '업체명', f.vendor)),
-    el('div', { class: 'row' },
-      el('label', { class: 'f' }, '1일 임대료 (원)', f.day_rate),
-      el('label', { class: 'ck', style: 'flex:0 1 110px' }, f.monthly, '월대 여부'),
-      el('label', { class: 'f' }, '월대 금액 (원)', f.month_rate),
-      el('label', { class: 'f' }, '운전원', f.op_name), el('label', { class: 'f' }, '운전원 연락처', f.op_phone)),
-    el('div', { class: 'row' },
-      el('label', { class: 'f' }, isHQ() ? '주 현장 (선택)' : '등록 현장 *', siteOpt)),
-    el('div', { class: 'row', style: 'margin-top:8px' }, addBtn)));
-
-  const eqs = S.data.equipment || [];
-  const card = el('section', { class: 'card flat' },
-    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '장비 명부 (' + eqs.length + '대)'),
-      (isHQ() || isExec()) ? null : el('div', { class: 'sub' }, '운전원 연락처는 내 현장에 소속되거나 투입된 장비만 보입니다.')));
-  if (!eqs.length) card.append(el('div', { class: 'empty' }, '등록된 장비가 없습니다.'));
-  else card.append(table(['종류', '규격', '등록번호', '업체', '1일 임대료', '월대', '운전원', '등록 경로', ''], eqs.map(q => el('tr', null,
-    td(el('b', null, q.kind)), td(q.spec || '—'), td(q.reg_no || '—'), td(q.vendor || '—'),
-    td(q.monthly ? '—' : num(q.day_rate), 'n'), td(q.monthly ? num(q.month_rate) + '원' : '—', 'n'),
-    td((q.op_name || '—') + (q.op_phone ? ' · ' + q.op_phone : '')),
-    td(q.from_site ? chips([['warn', '현장 신규 등록']]) : '본사'),
-    td(el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
-      el('button', { type: 'button', class: 'btn sm', id: 'eq-view-' + q.id, 'aria-label': (q.kind + ' ' + (q.spec || '')).trim() + ' 건설기계 임대차계약서 보기', onclick: () => openEquipContractModal(q.id) }, '계약서 보기'),
-      isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': q.kind + ' 삭제', onclick: async () => {
-        if (!window.confirm(q.kind + ' ' + (q.reg_no || '') + ' 장비를 지울까요?')) return;
-        const { data, error } = await sb.from('equipment').delete().eq('id', q.id).select('id');
-        if (error) { flash('지우지 못했습니다: ' + errorText(error), 'bad'); return; }
-        if (!data || !data.length) { flash('지울 권한이 없습니다.', 'bad'); return; }
-        flash('장비를 명부에서 지웠습니다.');
-        await reloadNow();
-      } }, '삭제') : null))))));
+  const en = equipContractsEntry();
+  if (!en) { box.append(el('div', { class: 'card empty' }, '등록된 현장이 없어 장비계약을 작성할 수 없습니다. 본사가 현장을 먼저 등록하고 소장을 배정해야 합니다.')); return box; }
+  box.append(en);
+  const listSite = S.masters.equipListSite;
+  const eqs = (S.data.equipment || []).filter(q => q.active !== false);
+  const logSiteOf = new Map((S.data.dailyLogs || []).map(l => [l.id, l.site_id]));
+  const usedIds = new Set(), usedCnt = new Map();
+  for (const le of (S.data.logEquipment || [])) {
+    if (!le.equipment_id || logSiteOf.get(le.log_id) !== listSite) continue;
+    usedIds.add(le.equipment_id);
+    usedCnt.set(le.equipment_id, (usedCnt.get(le.equipment_id) || 0) + 1);
+  }
+  const rentIds = new Set((S.data.rentals || []).filter(r => live(r) && r.site_id === listSite && r.equipment_id).map(r => r.equipment_id));
+  const extraIds = new Set((S.equipExtra && S.equipExtra[listSite]) || []);
+  const isSiteEq = q => q.site_id === listSite || rentIds.has(q.id) || usedIds.has(q.id) || extraIds.has(q.id);
+  const listQs = eqs.filter(isSiteEq);
+  const card = el('section', { class: 'card flat', id: 'eq-list-card' },
+    el('div', { class: 'hd' },
+      el('div', null,
+        el('h2', { style: 'margin:0', id: 'eq-list-title' }, '장비계약 목록 (' + listQs.length + '대)'),
+        el('div', { class: 'sub' }, siteName(listSite) + ' · 선택한 현장에 등록·배정(일대 투입)·계약(일대·월대)된 장비만 표시합니다. 회사 전체 장비 DB는 상단 [🔍 장비 불러오기]에서 찾습니다.' + ((isHQ() || isExec()) ? '' : ' 운전원 연락처는 내 현장에 소속되거나 투입된 장비만 보입니다.')))),
+    el('div', { class: 'row', style: 'margin:0 12px 8px;gap:8px;align-items:center' },
+      el('span', { class: 'ksub', id: 'eq-list-hint', style: 'flex:1 1 220px;min-width:0' },
+        '이 현장에 등록·배정·계약된 장비 ' + listQs.length + '대만 표시합니다. 다른 장비는 상단 [🔍 장비 불러오기]로 회사 전체 DB에서 찾아 계약서를 작성하세요.')),
+    !listQs.length ? el('div', { class: 'empty', id: 'eq-empty' }, '이 현장에 등록·배정·계약된 장비가 없습니다. 상단 [🔍 장비 불러오기] 또는 [+ 신규 장비 등록·계약]으로 장비계약서를 작성하세요.')
+      : el('div', { class: 'scroll' }, el('table', { id: 'eq-table' },
+        el('thead', null, el('tr', null,
+          el('th', { scope: 'col' }, '종류'), el('th', { scope: 'col' }, '규격'), el('th', { scope: 'col' }, '등록번호'), el('th', { scope: 'col' }, '업체'),
+          el('th', { scope: 'col', class: 'n' }, '1일 임대료'), el('th', { scope: 'col', class: 'n' }, '월대'), el('th', { scope: 'col' }, '운전원'),
+          el('th', { scope: 'col' }, '이 현장 상태'), el('th', { scope: 'col' }, ''))),
+        el('tbody', null, listQs.map(q => {
+          const links = [];
+          if (q.site_id === listSite) links.push(['ok', '등록']);
+          if (rentIds.has(q.id)) links.push(['or', '월대 계약']);
+          if (usedIds.has(q.id)) links.push(['', '일대 투입' + ((usedCnt.get(q.id) || 0) > 1 ? ' ' + usedCnt.get(q.id) + '회' : '')]);
+          if (extraIds.has(q.id) && q.site_id !== listSite && !rentIds.has(q.id) && !usedIds.has(q.id)) links.push(['or', 'DB 불러옴']);
+          return el('tr', { 'data-eq-row': q.id },
+            td(el('b', null, q.kind)), td(q.spec || '—'), td(q.reg_no || '—'), td(q.vendor || '—'),
+            td(q.monthly ? '—' : num(q.day_rate), 'n'), td(q.monthly ? num(q.month_rate) + '원' : '—', 'n'),
+            td((q.op_name || '—') + (q.op_phone ? ' · ' + q.op_phone : '')),
+            td(chips(links)),
+            td(el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
+              el('button', { type: 'button', class: 'btn sm pri', id: 'eq-view-' + q.id, 'aria-label': (q.kind + ' ' + (q.spec || '')).trim() + ' 건설기계 임대차계약서 보기', onclick: () => openEquipContractModal(q.id, listSite) }, '계약서 보기'),
+              isExec() ? null : el('button', { type: 'button', class: 'btn sm', id: 'eq-write-' + q.id, 'aria-label': (q.kind + ' ' + (q.spec || '')).trim() + ' 장비계약 작성', onclick: () => openEquipContractEditor(q.id, listSite) }, '작성'),
+              isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', id: 'eq-del-' + q.id, 'aria-label': q.kind + ' 삭제', onclick: async () => {
+                if (!window.confirm(q.kind + ' ' + (q.reg_no || '') + ' 장비를 지울까요?')) return;
+                const { data, error } = await sb.from('equipment').delete().eq('id', q.id).select('id');
+                if (error) { flash('지우지 못했습니다: ' + errorText(error), 'bad'); return; }
+                if (!data || !data.length) { flash('지울 권한이 없습니다.', 'bad'); return; }
+                flash('장비를 회사 DB에서 지웠습니다.');
+                await reloadNow();
+              } }, '삭제') : null)));
+        })))));
   box.append(card);
   return box;
 }
