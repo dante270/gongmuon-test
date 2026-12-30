@@ -268,7 +268,7 @@ export function viewSites() {
     invBtn.disabled = false; invBtn.textContent = '구성원 추가';
     if (error) { flash(errorText(error), 'bad'); return; }
     const roleKo = mem.role.value === 'hq' ? '본사' : mem.role.value === 'exec' ? '대표(보기 전용)' : '현장소장';
-    flash((mem.name.value.trim() || email) + ' 님을 ' + roleKo + '(으)로 추가했습니다.' + (mem.role.value === 'manager' ? ' [현장·소장]에서 현장을 배정하세요.' : ''));
+    flash((mem.name.value.trim() || email) + ' 님을 ' + roleKo + '(으)로 추가했습니다.' + (mem.role.value === 'manager' ? ' [계약 → 현장 · 원도급 등록]의 현장 목록에서 소장을 배정하세요.' : ''));
     await reloadNow();
   } }, '구성원 추가');
 

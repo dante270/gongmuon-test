@@ -89,8 +89,8 @@ export function viewDaily() {
   ensureDailySite();
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' },
-    isHQ() ? '등록된 현장이 없습니다. [명부·현장 관리]에서 현장을 먼저 등록하세요.'
-      : '권한이 부여된 현장이 없습니다. 본사가 [명부·현장 관리 > 현장·소장]에서 소장을 배정하면 여기에 나타납니다.');
+    isHQ() ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.'
+      : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
   const site = siteById(S.daily.site) || {};
   const date = S.daily.date || today();
   const log = logBySiteDate(S.daily.site, date);
@@ -128,7 +128,7 @@ export function viewDaily() {
     el('label', { class: 'f' }, '날짜',
       el('input', { id: 'dl-date', type: 'date', value: date, max: today(), onchange: e => { if (e.target.value) { S.daily.date = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } } }))));
 
-  if (isHQ()) wrap.append(el('div', { class: 'note warn' }, '본사는 보기만 합니다. 현장소장이 올린 일보를 확인·확정하는 화면은 [확인] 탭입니다.'));
+  if (isHQ()) wrap.append(el('div', { class: 'note warn' }, '본사는 보기만 합니다. 현장소장이 올린 일보를 확인·확정하는 화면은 [확인·마감] 탭입니다.'));
   if (site.status === '준공' || site.site_phase === '준공 완료') wrap.append(el('div', { class: 'note doneb', id: 'daily-done-note' }, el('b', null, '준공 완료' + ((site.done_date || site.end_date) ? ' (' + String(site.done_date || site.end_date).slice(0, 10) + ')' : '')), ' — 추가 정산·열람 모드입니다. 새 일보는 쓸 수 없고, 기존 일보 열람(확정 전이면 수정)만 됩니다.'));
   else if (log && log.status === 'confirmed') wrap.append(el('div', { class: 'note ok' }, '본사가 확정한 날입니다. 확정된 일보는 수정할 수 없습니다.'));
   else if (log && log.status === 'returned') wrap.append(el('div', { class: 'note warn' }, '본사 수정 요청: ' + (log.return_memo || '내용을 확인해 주세요.') + ' · 고친 뒤 다시 제출하세요.'));
@@ -309,7 +309,7 @@ export function viewDaily() {
     chipsBox.append(el('button', { type: 'button', class: 'tg', 'aria-pressed': String(!!e.on), disabled: locked || null, 'data-eq': e.key,
       onclick: () => { e.on = !e.on; if (e.on) e.amount = e.default_amt; S.daily.dirty = true; rnd(); } }, e.name + ' ', el('small', null, num(e.default_amt))));
   });
-  if (!S.data.equipment.length) chipsBox.append(el('span', { class: 'ksub' }, '장비 명부가 비어 있습니다 — [명부·현장 관리]에서 장비를 등록하세요.'));
+  if (!S.data.equipment.length) chipsBox.append(el('span', { class: 'ksub' }, '장비 명부가 비어 있습니다 — [계약 → 장비 등록 · 임대차계약]에서 장비를 등록하세요.'));
   const onEq = draft.equipment.filter(e => e.on);
   if (!onEq.length) eqRows.append(el('div', { class: 'ksub', id: 'eq-empty', style: 'margin-top:8px' }, '켜진 장비가 없습니다 — 자주 쓰는 장비 칩을 누르면 기본단가(일대 또는 월대 ÷ 30)가 자동으로 들어갑니다.'));
   draft.equipment.forEach((e, i) => {

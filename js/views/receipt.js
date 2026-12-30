@@ -13,7 +13,7 @@ const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 
 export function viewReceipt() {
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, '권한이 부여된 현장이 없습니다.');
+  if (!sites.length) return el('div', { class: 'card empty' }, isHQ() ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.receipt.site || !sites.some(s => s.id === S.receipt.site)) S.receipt.site = sites[0].id;
   const sid = S.receipt.site;
   const site = siteById(sid) || {};

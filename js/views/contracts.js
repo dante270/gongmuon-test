@@ -422,7 +422,7 @@ export function contractsSection() {
               ? el('button', { type: 'button', class: 'btn sm', 'data-lc-act': 'open', onclick: () => openSignedContract(c) }, '보기')
               : el('button', { type: 'button', class: 'btn sm pri', 'data-lc-act': 'new', onclick: () => openContractModal(w, month, cs, null) }, '작성')));
         }))))
-      : el('div', { class: 'empty' }, '이 달 근로계약서 대상 근로자가 없습니다. [명부·현장 관리 > 근로자]에서 근로자를 등록하세요.'));
+      : el('div', { class: 'empty' }, '이 달 근로계약서 대상 근로자가 없습니다. [계약 → 노무 등록 · 근로계약]에서 근로자를 등록하세요.'));
 
   return card;
 }

@@ -22,7 +22,8 @@ export function viewContractsTab() {
   } else if (sheet === 'equip') {
     const sites = isHQ() ? allSites() : mySites();
     wrap.append(viewEquipment());
-    wrap.append(rentCard(sites, sites.map(s => s.id)));
+    if (sites.length) wrap.append(rentCard(sites, sites.map(s => s.id)));
+    else wrap.append(el('div', { class: 'card empty' }, '등록된 현장이 없어 월대 장비 임대차계약을 아직 등록할 수 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.'));
   } else if (sheet === 'sub') {
     wrap.append(viewSubs(null, true));
   } else {

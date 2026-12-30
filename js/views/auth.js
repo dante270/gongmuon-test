@@ -266,7 +266,7 @@ export function renderOnboarding(onReady, onLogout, prefillName) {
       await onReady(); // 추가되었으면 앱으로 들어가고, 아니면 이 화면이 다시 그려진다
     } }, '추가됐는지 확인');
     joining = true;
-    show(head('본사 담당자에게 아래 이메일을 알려 주세요', '본사가 [명부·현장 관리] → [현장·소장]의 구성원 추가에 이 이메일을 넣으면 바로 들어갈 수 있습니다.'),
+    show(head('본사 담당자에게 아래 이메일을 알려 주세요', '본사가 [계약 → 현장 · 원도급 등록]의 구성원 추가에 이 이메일을 넣으면 바로 들어갈 수 있습니다.'),
       el('div', { class: 'note', id: 'ob-email', style: 'font-weight:700;font-size:17px;overflow-wrap:anywhere' }, window.__gongmuonUserEmail || ''),
       note ? el('div', { class: 'auth-note', role: 'status', style: 'color:var(--bad)' }, note) : null, again, back());
   }

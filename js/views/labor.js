@@ -59,7 +59,7 @@ export function viewLabor() {
     stat('노무비 합계', won(labor)),
     stat('사무소 수수료', won(fee)),
     stat('장비비 합계', won(equip))));
-  if (notConf) wrap.append(el('div', { class: 'note warn' }, '확인 대기·수정 요청 작업일보 ' + notConf + '건은 아직 집계에 들어가지 않았습니다. [확인] 탭에서 확정하면 바로 반영됩니다.'));
+  if (notConf) wrap.append(el('div', { class: 'note warn' }, '확인 대기·수정 요청 작업일보 ' + notConf + '건은 아직 집계에 들어가지 않았습니다. [확인·마감] 탭에서 확정하면 바로 반영됩니다.'));
 
   const wrows = sortBy([...perW.values()], r => r.name);
   const c1 = el('section', { class: 'card flat' },
