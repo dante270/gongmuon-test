@@ -6,6 +6,7 @@ import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, manage
 import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js';
 import { createWorker, createEquipment, updateRow } from '../data.js';
 import { venIn } from './subcon.js';
+import { openEquipContractModal } from './equip_contract.js';
 import { render, reloadNow } from '../shell.js';
 
 export function viewMasters() {
@@ -453,14 +454,16 @@ export function viewEquipment() {
     td(q.monthly ? '—' : num(q.day_rate), 'n'), td(q.monthly ? num(q.month_rate) + '원' : '—', 'n'),
     td((q.op_name || '—') + (q.op_phone ? ' · ' + q.op_phone : '')),
     td(q.from_site ? chips([['warn', '현장 신규 등록']]) : '본사'),
-    td(isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': q.kind + ' 삭제', onclick: async () => {
-      if (!window.confirm(q.kind + ' ' + (q.reg_no || '') + ' 장비를 지울까요?')) return;
-      const { data, error } = await sb.from('equipment').delete().eq('id', q.id).select('id');
-      if (error) { flash('지우지 못했습니다: ' + errorText(error), 'bad'); return; }
-      if (!data || !data.length) { flash('지울 권한이 없습니다.', 'bad'); return; }
-      flash('장비를 명부에서 지웠습니다.');
-      await reloadNow();
-    } }, '삭제') : '')))));
+    td(el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
+      el('button', { type: 'button', class: 'btn sm', 'aria-label': q.kind + ' ' + (q.spec || '') + ' 임대차계약서', onclick: () => openEquipContractModal(q.id) }, '임대차계약서'),
+      isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': q.kind + ' 삭제', onclick: async () => {
+        if (!window.confirm(q.kind + ' ' + (q.reg_no || '') + ' 장비를 지울까요?')) return;
+        const { data, error } = await sb.from('equipment').delete().eq('id', q.id).select('id');
+        if (error) { flash('지우지 못했습니다: ' + errorText(error), 'bad'); return; }
+        if (!data || !data.length) { flash('지울 권한이 없습니다.', 'bad'); return; }
+        flash('장비를 명부에서 지웠습니다.');
+        await reloadNow();
+      } }, '삭제') : null))))));
   box.append(card);
   return box;
 }

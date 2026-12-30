@@ -7,6 +7,9 @@ import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAm
 import { minWageFor } from '../config.js';
 import { render, reloadNow, setTab } from '../shell.js';
 
+// 이름 목록은 이름이 많은 회사(수십~수백 명)에서도 칩이 화면을 넘치지 않게 앞 5명까지만 적는다
+const names5 = list => list.slice(0, 5).join(', ') + (list.length > 5 ? ' 외 ' + (list.length - 5) + '명' : '');
+
 export function dailyDeductions(base) {
   let incomeTax = base > 150000 ? Math.floor((base - 150000) * 0.027) : 0;
   if (incomeTax < 1000) incomeTax = 0;                       // 소액부징수
@@ -64,7 +67,7 @@ export function viewDocs() {
   // 월별 근로계약서 (§17)
   const contractRow = el('div', { class: 'ovrow', id: 'monthly-contract-row' },
     el('div', { class: 'ovl' },
-      el('b', null, '월별 근로계약서 (§17) ', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok') }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length + ' (' + unsigned.map(w => w.name).join(', ') + ')' : ''))),
+      el('b', null, '월별 근로계약서 (§17) ', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok') }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length + ' (' + names5(unsigned.map(w => w.name)) + ')' : ''))),
       el('span', { class: 'ksub' }, Number(month.slice(5)) + '월분 · 1일 소정근로 8시간 · 일급·주휴(§55)·연차(§60)·가산(§56)·직종별 단가표 연동 단서 포함 · 최저임금 ' + num(minW.hourly) + '원/시')),
     el('div', { class: 'row' },
       el('button', { type: 'button', class: 'btn sm', id: 'btn-contract-preview', onclick: () => openContractPreview() }, '표준 계약서 미리보기'),
@@ -111,7 +114,7 @@ export function viewDocs() {
     ['원천세 (일용소득세) 신고·납부', '국세청', due(nm + '-10')],
     ['근로내용확인신고 (고용보험)', '근로복지공단', due(nm + '-15')],
     ['일용근로소득 지급명세서', '국세청', due(nm + '-' + pad(monthEnd(nm)))],
-    ['4대보험 8일 룰 점검 (국민연금 월 8일 · 건강보험 월 60시간)', '매일 09:00 점검', el('span', { class: 'chip ' + (eight.length ? 'warn' : 'ok') }, '월 8일 이상 출역 ' + eight.length + '명' + (eight.length ? ' (' + eight.map(x => x.name).join(', ') + ')' : ''))],
+    ['4대보험 8일 룰 점검 (국민연금 월 8일 · 건강보험 월 60시간)', '매일 09:00 점검', el('span', { class: 'chip ' + (eight.length ? 'warn' : 'ok') }, '월 8일 이상 출역 ' + eight.length + '명' + (eight.length ? ' (' + names5(eight.map(x => x.name)) + ')' : ''))],
     ['월별 근로계약서 (§17)', '월 1회 · 신규 즉시', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok') }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length : ''))],
     ['준공 서류 묶음', '준공 시 · 발주처·대관', el('span', { class: 'chip ok' }, '아래 4묶음 미리보기')],
   ];
@@ -249,7 +252,7 @@ export function viewDocs() {
         el('tr', null, el('th', null, '제4조 (직종별 단가표)'), el('td', { colspan: '3' }, '현장 작업 배정에 따라 타 직종 업무를 수행한 날에는 사전 고지된 직종별 단가표에 따라 당일 일당을 적용한다. (별첨 직종별 단가표 · 당일 변경은 「당일 단가 변경 확인서」로 확인)')),
         el('tr', null, el('th', null, '가산·휴일·연차'), el('td', { colspan: '3' }, '연장 150% · 야간(22:00~06:00) 150% · 휴일 150%(8시간 초과 200%) · 주휴일 §55 · 연차 §60 · 상시 5인 미만 가산 제외')),
         el('tr', null, el('th', null, '임금 지급'), el('td', { colspan: '3' }, '매월 말일 지급 · 임금명세서(§48) 서면/전자 교부 · 4대보험·소득세는 법정 요율로 원천징수'))),
-      el('p', null, '위 근로조건을 확인하고 서면 계약서 1부를 교부받았습니다. · 근로자 (서명) ' + w.name + ' · ' + month + '분 ' + roster.length + '명 중 서명 ' + signedRoster.length + '명 완료' + (unsigned.length ? ' (미서명 ' + unsigned.length + '명 — ' + unsigned.map(x => x.name).join(', ') + ')' : '')));
+      el('p', null, '위 근로조건을 확인하고 서면 계약서 1부를 교부받았습니다. · 근로자 (서명) ' + w.name + ' · ' + month + '분 ' + roster.length + '명 중 서명 ' + signedRoster.length + '명 완료' + (unsigned.length ? ' (미서명 ' + unsigned.length + '명 — ' + names5(unsigned.map(x => x.name)) + ')' : '')));
     openModal('월별 근로계약서 (§17) 표준 양식', el('div', null, doc), [el('button', { type: 'button', class: 'btn sm', onclick: () => window.print() }, '계약서 인쇄 / PDF 미리보기'),
       el('span', { class: 'ksub', style: 'align-self:center' }, '실제 서명·교부는 [근로계약서 작성·서명 관리]에서 합니다')]);
   }

@@ -6,8 +6,9 @@ import { live, monthCost, siteOutlook, CHG_DONE } from './cost.js';
 
 export const isHQ = () => !!(S.membership && S.membership.role === 'hq');
 export const isExec = () => !!(S.membership && S.membership.role === 'exec');   // 대표 · 보기 전용(읽기만)
-export const isViewAll = () => isHQ() || isExec();   // 본사 화면(회사 전체)을 연다 — 대표(exec)도 본사 탭을 보기 전용으로 열람
+export const isViewAll = () => isHQ() || isExec();   // 회사 전체 열람 (대표는 모든 모드에서 전체 현장을 본다)
 export const isReadOnly = () => isExec();            // 대표 · 보기 전용 — 저장·확정·반려·지급·삭제 같은 쓰기 버튼을 숨긴다
+export const execMode = () => (S.execMode || 'exec');   // 대표가 고른 보기 모드: 'exec' 대표 | 'hq' 본사 | 'manager' 현장소장
 export const roleLabel = () => (isHQ() ? '본사' : isExec() ? '대표' : '현장소장');
 export const myName = () => (S.membership ? S.membership.name : '');
 export const who = () => (isHQ() ? '본사' : isExec() ? '대표' : (myName() || '현장') + ' 소장');

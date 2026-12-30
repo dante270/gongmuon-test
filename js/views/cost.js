@@ -3,7 +3,7 @@
 //   계산식은 cost.js. 금액은 모두 공급가액(부가세 별도).
 import { S } from '../state.js';
 import { el, col, stat, table, td, today, dayDiff, dshort, won, num, vatOf, unc, fg, mfull, mlabel, prevMonth, monthEnd, pad, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, memberByUserId, man } from '../derive.js';
+import { isHQ, isExec, execMode, allSites, mySites, siteById, siteName, memberByUserId, man } from '../derive.js';
 import { live, rentAmt, rentalsOf, extraOf, siteCost, siteOutlook, plSig, PL_NOTE, CHG_DONE, KINDS, carryCut, payBase, payDue, livePays, paidRef, refundDone, itemKey, logsOf, safeAmt } from '../cost.js';
 import { loadCosts, applyFinance, updateFinance, createMaterial, setCostDue, recordPayment, insertRow, updateRow } from '../data.js';
 import { venIn, liveContracts, dueOf, openSub, run } from './subcon.js';
@@ -135,7 +135,7 @@ const rateOf = o => (o.rev ? Math.round(o.est / o.rev * 1000) / 10 : 0);
 
 /* ===================== 본사 ===================== */
 
-export function viewCost(tabs) { return (isHQ() || isExec()) ? viewCostHq(tabs) : viewCostMgr(tabs); }
+export function viewCost(tabs) { return (isHQ() || (isExec() && execMode() !== 'manager')) ? viewCostHq(tabs) : viewCostMgr(tabs); }
 
 function viewCostHq(tabs) {
   const ro = isExec();   // 대표 · 보기 전용 — 조회·CSV 는 허용, 등록·수정·지급·삭제는 숨김

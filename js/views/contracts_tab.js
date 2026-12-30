@@ -7,6 +7,7 @@ import { viewSites, viewWorkers, viewEquipment } from './masters.js';
 import { contractsSection } from './contracts.js';
 import { viewSubs } from './subcon.js';
 import { rentCard } from './cost.js';
+import { equipContractCard } from './equip_contract.js';
 
 export function viewContractsTab() {
   const sheet = S.sheet.contracts || 'site';
@@ -22,6 +23,8 @@ export function viewContractsTab() {
   } else if (sheet === 'equip') {
     const sites = (isHQ() || isExec()) ? allSites() : mySites();
     wrap.append(viewEquipment());
+    // 건설기계 임대차계약서 (작성·미리보기·인쇄/PDF) — 사업주·장비 정보 자동 채움 · 대표(exec)는 열람·인쇄만
+    wrap.append(equipContractCard(sites));
     if (sites.length) wrap.append(rentCard(sites, sites.map(s => s.id)));
     else wrap.append(el('div', { class: 'card empty' }, '등록된 현장이 없어 월대 장비 임대차계약을 아직 등록할 수 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.'));
   } else if (sheet === 'sub') {

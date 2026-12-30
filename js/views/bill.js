@@ -3,7 +3,7 @@
 import { S } from '../state.js';
 import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js';
 import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
-import { isHQ, isExec, mySites, siteById, siteName } from '../derive.js';
+import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js';
 import { BUDGET_CATS } from '../config.js';
 import { siteCost } from '../cost.js';
 import { render, reloadNow, setTab } from '../shell.js';
@@ -24,10 +24,12 @@ export function viewBill() {
       el('select', { id: 'bl-site', onchange: e => { S.bill.site = e.target.value; S.bill.draft = false; S.bill.bud = {}; S.bill.prg = null; S.bill.prev = null; render(); } },
         sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))));
 
-  if (!isHQ() && !ro) {
+  // 본사 화면은 본사(hq)와 대표(exec)의 「본사」 보기 모드에서만 — 대표의 「현장소장」 보기 모드는 소장 화면과 같다
+  if (!isHQ() && (!ro || execMode() === 'manager')) {
     wrap.append(el('section', { class: 'card', id: 'bl-hq-only' },
       el('h2', null, '실행예산 · 기성청구는 본사 화면입니다'),
-      el('div', { class: 'sub' }, '도급금액·실행예산·기성청구 금액은 본사와 대표(보기 전용)만 볼 수 있습니다. 현장소장은 [일보] 탭에서 출역·사진을 올리고, [서류] 탭에서 출역·노무비·근로계약·사진대지를 확인합니다.')));
+      el('div', { class: 'sub' }, '도급금액·실행예산·기성청구 금액은 본사와 대표(보기 전용)만 볼 수 있습니다. 현장소장은 [일보] 탭에서 출역·사진을 올리고, [서류] 탭에서 출역·노무비·근로계약·사진대지를 확인합니다.'
+        + (ro ? ' 대표 · 보기 전용 — 상단 보기 모드에서 [본사]를 고르면 실행예산 대비표를 볼 수 있습니다.' : ''))));
     return wrap;
   }
 

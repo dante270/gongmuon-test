@@ -47,6 +47,8 @@ export const S = {
   data: emptyData(),
   ready: false,
   tab: 'daily',
+  execMode: 'exec',                                             // 대표(exec) 보기 모드: 'exec' 대표 | 'hq' 본사 | 'manager' 현장소장 (모두 보기 전용)
+  eqc: null,                                                    // 건설기계 임대차계약서 작성 폼 (계약 → 장비 등록 · 임대차계약)
   // 화면별 입력 상태
   csite: '',                                                    // 확인 탭 현장 필터
   ceoM: '',                                                     // 대표 요약 · 월별 투입비 검색월

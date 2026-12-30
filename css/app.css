@@ -602,7 +602,7 @@ nav.tabs .tabitem.has-dd.open .tabbtn::after{transform:translateY(1px) rotate(-1
 .unpaid-row .ur-l{flex:1 1 220px}
 .unpaid-row .ur-m{display:flex;align-items:center;gap:6px}
 .unpaid-row.done{opacity:.82}
-@media(max-width:860px){
+@media(max-width:900px){
   nav.tabs{position:static;left:auto;right:auto;bottom:auto;z-index:auto;max-width:none;margin:0;padding:8px 12px 10px;background:#fff;border-top:1px solid var(--line);border-bottom:0;box-shadow:none;flex-wrap:wrap;gap:6px;overflow:visible}
   nav.tabs .tabitem{flex:0 0 auto}
   nav.tabs .tabbtn{flex-direction:row;justify-content:flex-start;align-items:center;min-height:40px;padding:0 13px;border:1px solid var(--line2);border-radius:999px;background:#F6F7F9;color:var(--sub);font-size:13px;font-weight:700;border-bottom:1px solid var(--line2);gap:4px}
@@ -628,3 +628,45 @@ nav.tabs .tabitem.has-dd.open .tabbtn::after{transform:translateY(1px) rotate(-1
 @media(max-width:760px){
   .user-chip.ro{max-width:none;font-size:11.5px;padding:4px 9px;flex:0 0 auto}
 }
+
+
+/* ===== 2026-12-30 — 대표(exec) 보기 모드 스위치 [대표 | 본사 | 현장소장] · PC 중복 서브칩 숨김 ===== */
+.modebar{max-width:1180px;margin:0 auto;padding:2px 16px 6px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.mseg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(17,24,39,.04)}
+.mseg button{min-height:36px;padding:0 14px;border:0;border-right:1px solid var(--line2);background:#fff;color:var(--sub);font-size:13.5px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.mseg button:last-child{border-right:0}
+.mseg button:hover{color:var(--ink)}
+.mseg button[aria-pressed=true]{background:var(--dark);color:#fff}
+.mnote{font-size:12.5px;font-weight:800;color:var(--warn);background:var(--warnbg);border:1px solid #FDE9B5;border-radius:999px;padding:3px 10px;white-space:nowrap}
+/* PC(≥901px): 호버 드롭다운 1곳만 사용 — 본문 서브칩(.subnav) 숨기고 현재 시트 위치표시(.sheetcrumb)만 */
+.sheetcrumb{display:none}
+@media(min-width:901px){
+  #view>.subnav{display:none}
+  #view>.sheetcrumb{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;margin:0 0 6px;padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;box-shadow:var(--shadow);font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .sheetcrumb .cr-tab{color:var(--sub);font-weight:700}
+  .sheetcrumb .cr-sep{color:var(--hover);font-weight:800}
+}
+@media(max-width:900px){
+  .modebar{padding:0 12px 6px;gap:4px 8px}
+  .mseg button{min-height:32px;padding:0 11px;font-size:12.5px}
+  .mnote{font-size:11.5px;padding:2px 8px}
+  #view>.subnav{display:flex}
+  #view>.sheetcrumb{display:none}
+}
+
+/* ===== 2026-12-30 — 건설기계 임대차계약서 자동 채움 요약 (계약 → 장비 등록 · 임대차계약) ===== */
+.eqc-auto{display:flex;flex-direction:column;gap:4px;margin:6px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--warm);font-size:13.5px;line-height:1.55}
+.eqc-auto b{font-weight:800;color:var(--ink)}
+.eqc-auto .ksub{color:var(--sub)}
+
+/* ===== 2026-12-30 (#28687) — 현장일보 장비 칩: 규격/종류 · 업체명 · 차량번호 · 단가 (줄바꿈 허용 · 넘침 방지) ===== */
+.tgs .tg.eqchip{display:inline-flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;gap:0 2px;max-width:100%;white-space:normal;text-align:left;line-height:1.35;padding:6px 12px}
+.tgs .tg.eqchip .tg-l{font-weight:800;color:var(--ink)}
+.tgs .tg.eqchip .tg-m{color:var(--sub);font-weight:600;font-size:12.5px}
+.tgs .tg.eqchip small{color:var(--sub);font-weight:800;font-size:12px;white-space:nowrap}
+.tgs .tg.eqchip[aria-pressed=true] .tg-l,.tgs .tg.eqchip[aria-pressed=true] .tg-m,.tgs .tg.eqchip[aria-pressed=true] small{color:#fff}
+.dbrow .dbmain .dbmeta{display:inline;overflow-wrap:anywhere}
+
+/* ===== 2026-12-30 — 근로계약 서명 현황 칩 등 긴 칩이 모바일에서 넘치지 않게 줄바꿈 허용 ===== */
+.ovl{min-width:0;max-width:100%}
+.ovl .chip{white-space:normal;overflow-wrap:anywhere;max-width:100%;line-height:1.4}

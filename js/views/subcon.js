@@ -4,7 +4,7 @@
 import { S } from '../state.js';
 import { el, col, stat, table, td, today, addD, dayDiff, dshort, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js';
 import { live, rentAmt } from '../cost.js';
-import { isHQ, isExec, allSites, mySites, siteName, memberByUserId, man } from '../derive.js';
+import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js';
 import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js';
 import { BUCKET } from '../config.js';
 import { render } from '../shell.js';
@@ -97,7 +97,8 @@ function fileLink(f) {
 /* ===================== 외주 현황 (본사) ===================== */
 
 export function viewSubs(tabs, embedded) {
-  return (isHQ() || isExec()) ? viewSubsHq(tabs, embedded) : viewSubsMgr(tabs);
+  // 대표는 본사 모드에서 본사 화면을, 현장소장 모드에서 소장 화면(전체 현장·보기 전용)을 본다
+  return (isHQ() || (isExec() && execMode() !== 'manager')) ? viewSubsHq(tabs, embedded) : viewSubsMgr(tabs);
 }
 
 function viewSubsHq(tabs, embedded) {
@@ -349,8 +350,12 @@ function viewSubsMgr(tabs) {
   wrap.append(el('div', { class: 'note ok' }, '담당 현장의 협력업체별 계약금액·지급액·잔액입니다 (보기 전용). 계약 등록·변경·기성·지급과 계약서는 본사가 관리합니다. 금액은 공급가액(부가세 별도)이며 변경계약이 반영된 금액입니다.'));
   const b = v => el('b', null, v);
   const box = (head, amt, paid) => el('div', { class: 'mgr-sub', style: 'padding:12px 20px;border-top:1px solid var(--line, #E5E8EE)' }, head, sums([['계약금액', won(amt)], ['지급액', won(paid)], ['잔액', won(amt - paid)]]));
+  // 소장은 서버가 내려준 요약(subSum)을, 대표(exec)의 「현장소장」 보기 모드는 전체 계약 자료에서 같은 모양으로 만들어 보여 준다
+  const mgrSum = S.data.subSum || [];
+  const listOf = sid => (mgrSum.length ? mgrSum.filter(x => x.site_id === sid)
+    : liveContracts().filter(c => c.k.site_id === sid).map(c => ({ site_id: sid, vendor: c.v.name, trade: c.k.trade, amount: c.amt, paid: c.paid })));
   for (const s of mySites()) {
-    const list = S.data.subSum.filter(x => x.site_id === s.id), amt = sum(list, x => x.amount), paid = sum(list, x => x.paid);
+    const list = listOf(s.id), amt = sum(list, x => x.amount), paid = sum(list, x => x.paid);
     wrap.append(el('section', { class: 'card flat' },
       el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, s.name), el('div', { class: 'sub' }, '외주 ' + list.length + '건')),
       list.length ? [...list.map(x => box(el('div', null, b(x.vendor), el('span', { class: 'ksub' }, ' · ' + x.trade)), x.amount, x.paid)), list.length > 1 ? box(b('합계 ' + list.length + '건'), amt, paid) : null]

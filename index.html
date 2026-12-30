@@ -37,6 +37,15 @@
         <button type="button" class="btn sm hdr-btn" id="btn-logout">로그아웃</button>
       </div>
     </div>
+    <!-- 대표(exec) 보기 모드 전환 — 대표 로그인에만 보인다 (hq·manager 미노출) -->
+    <div class="modebar" id="exec-modebar" hidden>
+      <div class="mseg" role="group" aria-label="보기 모드 전환">
+        <button type="button" data-mode="exec" aria-pressed="true">대표</button>
+        <button type="button" data-mode="hq" aria-pressed="false">본사</button>
+        <button type="button" data-mode="manager" aria-pressed="false">현장소장</button>
+      </div>
+      <span class="mnote" id="exec-mode-note">보기 전용</span>
+    </div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="메뉴"></nav>
   </header>
   <main>
