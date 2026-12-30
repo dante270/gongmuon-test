@@ -1,12 +1,12 @@
 // 일보 탭 (v2.1) — 퇴근 전 30초 컷: ① 현장 사진 1장(필수) → ② [어제 인원 그대로] 개인별 출역 명부 → ③ 장비 칩 + 오늘 금액 1칸 →
 //   ④ 오늘 한 작업 한 줄 → 제출. 개인별 원장(성명·직종·소속·공수·적용 일당·금액)은 100% 유지하고,
 //   당일 직종·일당 예외는 명부 기본을 바꾸지 않고 "오늘 하루만" 덮어쓴다 (최저임금 미달 저장 차단 — 2026년 10,320원/시).
-import { S } from '../state.js';
-import { saveDailyLog, uploadSitePhoto, getSignedUrl } from '../data.js';
-import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js';
-import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js';
-import { render, ensureDailySite, reloadNow } from '../shell.js';
+import { S } from '../state.js?v=20261230-3';
+import { saveDailyLog, uploadSitePhoto, getSignedUrl } from '../data.js?v=20261230-3';
+import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-3';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js?v=20261230-3';
+import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261230-3';
+import { render, ensureDailySite, reloadNow } from '../shell.js?v=20261230-3';
 
 /* ===================== 초안 (명부 + 어제/저장된 일보) ===================== */
 

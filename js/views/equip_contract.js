@@ -4,12 +4,12 @@
 //   · 현장·임대 기간·일대/월대·임대료·지급 조건·유류비/운반비 부담 주체 입력 → 깔끔한 문서 카드 → [인쇄 / PDF 저장]
 //   · DB 스키마 변경 없음 — 인쇄·PDF 용 문서. (본사가 원하면 월대는 기존 equipment_rentals 에 안전하게 저장)
 //   · 대표(exec, 보기 전용)는 입력 잠금 + 열람·인쇄만 허용 (작성·저장 버튼 숨김)
-import { S } from '../state.js';
-import { el, col, dshort, dlabel, today, won, num, moneyInput, flash, openModal, closeModal, dlabel as dl } from '../util.js';
-import { isHQ, isExec, allSites, mySites, siteById, siteName } from '../derive.js';
-import { live } from '../cost.js';
-import { insertRow } from '../data.js';
-import { render, reloadNow } from '../shell.js';
+import { S } from '../state.js?v=20261230-3';
+import { el, col, dshort, dlabel, today, won, num, moneyInput, flash, openModal, closeModal, dlabel as dl } from '../util.js?v=20261230-3';
+import { isHQ, isExec, allSites, mySites, siteById, siteName } from '../derive.js?v=20261230-3';
+import { live } from '../cost.js?v=20261230-3';
+import { insertRow } from '../data.js?v=20261230-3';
+import { render, reloadNow } from '../shell.js?v=20261230-3';
 
 const BASIS = ['일대', '월대'];
 const BURDEN = ['임차인', '임대인'];

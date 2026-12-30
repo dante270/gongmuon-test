@@ -1,5 +1,5 @@
 // 앱 전역 상태 (단일 인스턴스)
-import { today } from './util.js';
+import { today } from './util.js?v=20261230-3';
 
 export const emptyData = () => ({
   sites: [],

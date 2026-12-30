@@ -1,13 +1,13 @@
 // 계약 탭 (v4.6 1차 이식) — 4개 하위 시트를 한 화면에서: ① 현장 · 원도급 등록 ② 노무 등록 · 근로계약
 //   ③ 장비 등록 · 임대차계약 ④ 외주(협력업체) · 도급계약. 시트 전환은 상단 subnav(셸)가 S.sheet.contracts 를 바꾼다.
-import { S } from '../state.js';
-import { el, col } from '../util.js';
-import { isHQ, isExec, allSites, mySites } from '../derive.js';
-import { viewSites, viewWorkers, viewEquipment } from './masters.js';
-import { contractsSection } from './contracts.js';
-import { viewSubs } from './subcon.js';
-import { rentCard } from './cost.js';
-import { equipContractCard } from './equip_contract.js';
+import { S } from '../state.js?v=20261230-3';
+import { el, col } from '../util.js?v=20261230-3';
+import { isHQ, isExec, allSites, mySites } from '../derive.js?v=20261230-3';
+import { viewSites, viewWorkers, viewEquipment } from './masters.js?v=20261230-3';
+import { contractsSection } from './contracts.js?v=20261230-3';
+import { viewSubs } from './subcon.js?v=20261230-3';
+import { rentCard } from './cost.js?v=20261230-3';
+import { equipContractCard } from './equip_contract.js?v=20261230-3';
 
 export function viewContractsTab() {
   // 현장소장(manager)은 배정 현장 기준으로 [노무 등록 · 근로계약]과 [장비 등록 · 임대차계약]만 연다.

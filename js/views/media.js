@@ -1,6 +1,6 @@
 // 비공개 Storage 파일 미리보기 (Signed URL) 헬퍼
-import { getSignedUrl } from '../data.js';
-import { el, openModal } from '../util.js';
+import { getSignedUrl } from '../data.js?v=20261230-3';
+import { el, openModal } from '../util.js?v=20261230-3';
 
 export function openPhoto(url, caption) {
   openModal(caption || '첨부 사진', el('div', { class: 'col' },
