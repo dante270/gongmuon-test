@@ -314,7 +314,9 @@ const RT_TABLES = ['companies', 'company_members', 'sites', 'site_finance', 'sit
   'daily_logs', 'daily_log_workers', 'daily_log_equipment', 'expense_receipts', 'safety_items', 'labor_contracts',
   'vendors', 'sub_contracts', 'sub_changes', 'sub_claims', 'sub_payments', 'sub_files',
   'materials', 'extra_works', 'equipment_rentals', 'cost_payments', 'cost_dues',
-  'site_budgets', 'budget_items', 'receipt_docs', 'site_photos', 'labor_contract_exemptions'];
+  'site_budgets', 'budget_items', 'receipt_docs', 'site_photos'];
+// 메모: labor_contract_exemptions(과거분 예외 표)는 마이그레이션(토큰 입력 후 적용) 전에는 구독하지 않는다 — 없는 표를 Realtime 구독하면 채널이 끊길 수 있다.
+// 표를 만든 뒤 아래 배열에 'labor_contract_exemptions'를 추가하면 자동으로 반영된다.
 
 export function stopRealtime() {
   if (S.stopRealtime) { try { S.stopRealtime(); } catch (e) { /* */ } S.stopRealtime = null; }
