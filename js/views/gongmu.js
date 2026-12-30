@@ -5,7 +5,7 @@ import { S } from '../state.js';
 import { sb, errorText } from '../client.js';
 import { insertSafetyItem, setSafetyStatus, deleteSafetyItem, updateRow } from '../data.js';
 import { el, col, stat, dlabel, today, won, num, vatOf, unc, moneyInput, flash } from '../util.js';
-import { isHQ, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js';
+import { isHQ, isExec, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js';
 import { SAFE_CATS, safeDocsFor } from '../config.js';
 import { signedFile } from './media.js';
 import { venIn } from './subcon.js';
@@ -14,7 +14,7 @@ import { render, reloadNow } from '../shell.js';
 export function viewGongmu() {
   const wrap = col();
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, isHQ() ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
+  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || isExec()) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.gongmu.site || !sites.some(s => s.id === S.gongmu.site)) S.gongmu.site = sites[0].id;
   const sid = S.gongmu.site;
   const site = siteById(sid) || {};
@@ -31,7 +31,7 @@ export function viewGongmu() {
 
   /* ---------- 미적용 현장: 경고 없이 [정산 관리 켜기]만 ---------- */
   if (!managed) {
-    const onBtn = isHQ()
+    const onBtn = (isHQ() && !isExec())
       ? el('button', { type: 'button', class: 'btn pri', id: 'sf-enable', onclick: async ev => {
           ev.target.disabled = true;
           const r = await updateRow('sites', sid, { safety_manage: true });
@@ -61,13 +61,13 @@ export function viewGongmu() {
   const rate = budget ? Math.round(used / budget * 1000) / 10 : 0;
 
   // 계상액 · 집행률
-  const bud = moneyInput({ id: 'sf-budget', value: num(budget), placeholder: '예: 42,000,000', disabled: isHQ() ? null : true });
+  const bud = moneyInput({ id: 'sf-budget', value: num(budget), placeholder: '예: 42,000,000', disabled: (isHQ() && !isExec()) ? null : true });
   const budCard = el('section', { class: 'card' },
     el('h2', null, '안전관리비 계상액 · 집행'),
     el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '관급 현장은 안전관리비를 따로 계상해 정산합니다. 반려된 건은 사용액에서 빼고 집행률을 계산합니다. 금액은 공급가 기준이며 VAT는 10% 원미만 절사입니다.'),
     el('div', { class: 'row', style: 'align-items:end' },
       el('label', { class: 'f' }, '계상액 (예산, 원)', bud),
-      isHQ() ? el('button', { type: 'button', class: 'btn dark', id: 'sf-budget-save', onclick: async ev => {
+      (isHQ() && !isExec()) ? el('button', { type: 'button', class: 'btn dark', id: 'sf-budget-save', onclick: async ev => {
         const v = unc(bud.value);
         ev.target.disabled = true;
         const { data, error } = await sb.from('sites').update({ safety_budget: Math.max(0, Math.round(v)) }).eq('id', sid).select('id');
@@ -76,7 +76,7 @@ export function viewGongmu() {
         if (!data || !data.length) { flash('권한이 없어 계상액을 저장하지 못했습니다.', 'bad'); return; }
         flash(siteName(sid) + ' 안전관리비 계상액을 ' + won(v) + '으로 저장했습니다.');
         await reloadNow();
-      } }, '계상액 저장') : el('div', { class: 'sub', style: 'flex:1 1 220px' }, '계상액(예산)은 본사가 정합니다. 현장에서는 쓴 내역과 증빙만 올려 주세요.')),
+      } }, '계상액 저장') : el('div', { class: 'sub', style: 'flex:1 1 220px' }, isExec() ? '계상액(예산)은 본사가 정합니다. (대표 · 보기 전용)' : '계상액(예산)은 본사가 정합니다. 현장에서는 쓴 내역과 증빙만 올려 주세요.')),
     el('div', { class: 'stats', style: 'margin-top:10px' },
       stat('계상액', won(budget)), stat('누적 사용액 (공급가)', won(used)), stat('VAT (10% 절사)', won(vatOf(used))), stat('잔액', won(budget - used)), stat('집행률', rate + '%')),
     el('div', { style: 'height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:10px' },
@@ -126,7 +126,8 @@ export function viewGongmu() {
     await reloadNow();
   } }, '사용 내역 저장');
 
-  wrap.append(el('section', { class: 'card' },
+  // 대표 · 보기 전용 — 사용 건 등록 폼은 숨김
+  if (!isExec()) wrap.append(el('section', { class: 'card' },
     el('h2', null, '안전관리비 사용 건 등록'),
     el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '품목 분류를 바꾸면 필수 증빙이 개인보호구 5종 / 그 외 4종으로 자동으로 바뀝니다. 첨부 파일은 비공개 Storage(safety-docs 버킷, {company_id}/{site_id}/…)에 업로드됩니다. 금액은 공급가 기준 — VAT(10% 원미만 절사) · 합계는 저장된 목록에서 3열로 보여 줍니다.'),
     el('div', { class: 'row' },
@@ -157,7 +158,7 @@ export function viewGongmu() {
         d && d.path ? signedFile('safety-docs', d.path, d.file || label, 44) : null));
     }
     const actions = el('div', { class: 'row', style: 'gap:6px;margin-top:8px;align-items:center' });
-    if (isHQ()) {
+    if (isHQ() && !isExec()) {
       if (item.status !== 'ok') actions.append(el('button', { type: 'button', class: 'btn sm pri', onclick: async () => {
         const res = await setSafetyStatus(item, 'ok');
         if (!res.ok) flash(res.message, 'bad'); else flash('안전관리비 증빙을 확인 처리했습니다.');
@@ -170,7 +171,7 @@ export function viewGongmu() {
       } }, '반려'));
     }
     // 본사가 확인한 건은 소장이 지울 수 없다 (서버에서도 막는다)
-    if (isHQ() || item.status !== 'ok') actions.append(el('button', { type: 'button', class: 'btn sm bad', onclick: async () => {
+    if (!isExec() && (isHQ() || item.status !== 'ok')) actions.append(el('button', { type: 'button', class: 'btn sm bad', onclick: async () => {
       if (!window.confirm('이 안전관리비 사용 내역과 첨부 증빙 파일을 지울까요?')) return;
       const res = await deleteSafetyItem(item);
       if (!res.ok) flash(res.message, 'bad'); else flash('사용 내역과 증빙 파일을 지웠습니다.');

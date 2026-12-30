@@ -4,7 +4,7 @@
 import { S } from '../state.js';
 import { saveDailyLog, uploadSitePhoto, getSignedUrl } from '../data.js';
 import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
-import { isHQ, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js';
 import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js';
 import { render, ensureDailySite, reloadNow } from '../shell.js';
 
@@ -58,7 +58,7 @@ function buildDraft(site, date, log) {
   }
   const exPhoto = log ? (S.data.sitePhotos.find(p => p.log_id === log.id) || null) : null;
   return { site, date, logId: log ? log.id : null, workers, equipment, work: (log && log.work) || '', weather: (log && log.weather) || '맑음',
-    photoFile: null, photoPreview: null, existingPhoto: exPhoto, locked: !!(log && log.status === 'confirmed') || isHQ() || ((site && (site.status === '준공' || site.site_phase === '준공 완료')) && !log) };
+    photoFile: null, photoPreview: null, existingPhoto: exPhoto, locked: !!(log && log.status === 'confirmed') || isHQ() || isExec() || ((site && (site.status === '준공' || site.site_phase === '준공 완료')) && !log) };
 }
 
 /* ===================== 계산 ===================== */
@@ -89,7 +89,7 @@ export function viewDaily() {
   ensureDailySite();
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' },
-    isHQ() ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.'
+    (isHQ() || isExec()) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.'
       : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
   const site = siteById(S.daily.site) || {};
   const date = S.daily.date || today();
@@ -128,7 +128,9 @@ export function viewDaily() {
     el('label', { class: 'f' }, '날짜',
       el('input', { id: 'dl-date', type: 'date', value: date, max: today(), onchange: e => { if (e.target.value) { S.daily.date = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } } }))));
 
-  if (isHQ()) wrap.append(el('div', { class: 'note warn' }, '본사는 보기만 합니다. 현장소장이 올린 일보를 확인·확정하는 화면은 [확인·마감] 탭입니다.'));
+  if (isHQ() || isExec()) wrap.append(el('div', { class: 'note warn' }, isExec()
+    ? '대표 · 보기 전용입니다. 현장소장이 올린 일보를 열람만 합니다. 확정·수정 요청은 본사 [확인·마감] 탭에서 합니다.'
+    : '본사는 보기만 합니다. 현장소장이 올린 일보를 확인·확정하는 화면은 [확인·마감] 탭입니다.'));
   if (site.status === '준공' || site.site_phase === '준공 완료') wrap.append(el('div', { class: 'note doneb', id: 'daily-done-note' }, el('b', null, '준공 완료' + ((site.done_date || site.end_date) ? ' (' + String(site.done_date || site.end_date).slice(0, 10) + ')' : '')), ' — 추가 정산·열람 모드입니다. 새 일보는 쓸 수 없고, 기존 일보 열람(확정 전이면 수정)만 됩니다.'));
   else if (log && log.status === 'confirmed') wrap.append(el('div', { class: 'note ok' }, '본사가 확정한 날입니다. 확정된 일보는 수정할 수 없습니다.'));
   else if (log && log.status === 'returned') wrap.append(el('div', { class: 'note warn' }, '본사 수정 요청: ' + (log.return_memo || '내용을 확인해 주세요.') + ' · 고친 뒤 다시 제출하세요.'));

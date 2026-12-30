@@ -3,7 +3,7 @@
 import { S } from '../state.js';
 import { getSignedUrl, serveWageConfirm } from '../data.js';
 import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, flash, openModal, closeModal } from '../util.js';
-import { isHQ, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js';
+import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js';
 import { minWageFor } from '../config.js';
 import { render, reloadNow, setTab } from '../shell.js';
 
@@ -17,8 +17,9 @@ export function dailyDeductions(base) {
 }
 
 export function viewDocs() {
+  const ro = isExec();   // 대표 · 보기 전용 — 인쇄·미리보기·조회는 허용, 교부 처리 등 쓰기는 숨김
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, isHQ() ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
+  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.docs.site || !sites.some(s => s.id === S.docs.site)) S.docs.site = sites[0].id;
   if (!S.docs.month) S.docs.month = today().slice(0, 7);
   const sid = S.docs.site, month = S.docs.month;
@@ -67,7 +68,7 @@ export function viewDocs() {
       el('span', { class: 'ksub' }, Number(month.slice(5)) + '월분 · 1일 소정근로 8시간 · 일급·주휴(§55)·연차(§60)·가산(§56)·직종별 단가표 연동 단서 포함 · 최저임금 ' + num(minW.hourly) + '원/시')),
     el('div', { class: 'row' },
       el('button', { type: 'button', class: 'btn sm', id: 'btn-contract-preview', onclick: () => openContractPreview() }, '표준 계약서 미리보기'),
-      el('button', { type: 'button', class: 'btn sm pri', id: 'btn-contract-manage', onclick: () => { S.labor.site = sid; S.labor.month = month; setTab('docs', 'labor'); } }, '근로계약서 작성·서명 관리')));
+      ro ? null : el('button', { type: 'button', class: 'btn sm pri', id: 'btn-contract-manage', onclick: () => { S.labor.site = sid; S.labor.month = month; setTab('docs', 'labor'); } }, '근로계약서 작성·서명 관리')));
   aCard.append(contractRow);
 
   if (overrides.length) {
@@ -103,7 +104,7 @@ export function viewDocs() {
   const eight = [...daysByWorker.values()].filter(r => r.days.size >= 8 || r.hours >= 60);
   const dday = d => Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000);
   const due = (d) => { const r = dday(d); return el('span', { class: 'chip ' + (r < 0 ? 'bad' : r <= 7 ? 'bad' : r <= 20 ? 'warn' : 'ok') }, dshort(d) + (r < 0 ? ' · 지남' : r === 0 ? ' · 오늘' : ' · D-' + r)); };
-  const subCnt = isHQ() ? S.data.subs.filter(k => k.site_id === sid && !k.deleted_at).length : (S.data.subSum || []).filter(k => k.site_id === sid).length;
+  const subCnt = (isHQ() || ro) ? S.data.subs.filter(k => k.site_id === sid && !k.deleted_at).length : (S.data.subSum || []).filter(k => k.site_id === sid).length;
   const closeRows = [
     ['기성청구 (' + Number(month.slice(5)) + '월분)', '기성 탭', el('span', { class: 'chip or' }, '기성 탭에서 초안 생성')],
     ['하도급 대금 지급 (건산법 §34)', '기성금 수령일부터 15일 이내', el('span', { class: 'chip ' + (subCnt ? 'warn' : 'ok') }, subCnt ? '외주 계약 ' + subCnt + '건 · 수령일 확인' : '외주 계약 없음')],
@@ -220,7 +221,7 @@ export function viewDocs() {
       w.pay_type === '사무소' ? el('p', null, '인력사무소 수수료 10% — 지급액(일당의 90%) 기준으로 명세서를 작성합니다.') : null);
 
     const actions = [];
-    if (!served) actions.push(el('button', { type: 'button', class: 'btn pri sm', id: 'btn-serve-doc', onclick: async ev => {
+    if (!served && !ro) actions.push(el('button', { type: 'button', class: 'btn pri sm', id: 'btn-serve-doc', onclick: async ev => {
       ev.target.disabled = true;
       const res = await serveWageConfirm(log.id, w.name, w.worker_id);
       if (!res.ok) { flash(res.message, 'bad'); ev.target.disabled = false; return; }

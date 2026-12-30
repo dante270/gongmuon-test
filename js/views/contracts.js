@@ -3,7 +3,7 @@
 //                     서명 후 사본 인쇄·PDF 저장 + 교부 일시 기록 / 4대보험·세금 공제 안내 / 사업주·근로자 필수 기재란
 import { S } from '../state.js';
 import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today } from '../util.js';
-import { mySites, siteById, siteName, logWorkersOf, roleLabel } from '../derive.js';
+import { mySites, siteById, siteName, logWorkersOf, roleLabel, isExec } from '../derive.js';
 import { ratesFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET } from '../config.js';
 import { getSignedUrl, saveLaborContract, setContractDelivery } from '../data.js';
 import { render, reloadNow } from '../shell.js';
@@ -283,6 +283,7 @@ function sigImgEl(contract) {
 }
 
 export function openSignedContract(c) {
+  const ro = isExec();   // 대표 · 보기 전용 — 인쇄·PDF 저장은 허용, 교부 일시 기록은 숨김
   const emp = c.employer || {};
   const wk = c.worker_info || {};
   const bd = c.wage_breakdown || {};
@@ -331,7 +332,8 @@ export function openSignedContract(c) {
   const note = el('div', { class: 'note noprint ' + (delivered ? 'ok' : 'warn'), id: 'lc-note' },
     delivered
       ? '근로자 서명이 저장되었고 사본 교부가 기록되었습니다 (' + fmtTime(c.delivery_at) + ' · ' + (c.delivery || '') + '). 필요하면 [사본 인쇄]·[PDF로 저장]으로 다시 확인할 수 있습니다.'
-      : '근로자 서명은 저장되었습니다. 아직 사본 교부 일시가 기록되지 않았습니다. [사본 인쇄] 또는 [PDF로 저장]으로 사본을 근로자에게 교부한 뒤 [사본 교부 완료 기록]을 눌러 주세요 (근로기준법 §17② 교부 의무 · 위반 시 500만 원 이하 벌금).');
+      : ro ? '근로자 서명은 저장되었고 아직 사본 교부 일시가 기록되지 않았습니다. (대표 · 보기 전용 — 교부 기록은 본사·현장소장이 합니다.)'
+        : '근로자 서명은 저장되었습니다. 아직 사본 교부 일시가 기록되지 않았습니다. [사본 인쇄] 또는 [PDF로 저장]으로 사본을 근로자에게 교부한 뒤 [사본 교부 완료 기록]을 눌러 주세요 (근로기준법 §17② 교부 의무 · 위반 시 500만 원 이하 벌금).');
 
   const doPrint = kind => {
     const old = document.title;
@@ -358,11 +360,11 @@ export function openSignedContract(c) {
   const body = el('div', { class: 'col' }, note, doc,
     el('div', { class: 'sub noprint', style: 'font-size:12px' }, '사본 인쇄·PDF 저장은 이 계약서만 인쇄되도록 화면을 정리합니다. 근로자에게 교부한 뒤 교부 방식과 일시를 기록해 두면 교부 의무(§17②) 이행을 증빙할 수 있습니다.'));
 
-  openModal(c.worker_name + ' · ' + mlabel(c.contract_month) + ' 근로계약서 · ' + siteName(c.site_id),
+  openModal(c.worker_name + ' · ' + mlabel(c.contract_month) + ' 근로계약서 · ' + siteName(c.site_id) + (ro ? ' (보기 전용)' : ''),
     body,
     [el('button', { type: 'button', class: 'btn', id: 'lc-print', onclick: () => doPrint('print') }, '사본 인쇄'),
       el('button', { type: 'button', class: 'btn', id: 'lc-pdf', onclick: () => doPrint('pdf') }, 'PDF로 저장'),
-      methodSel, deliverBtn]);
+      ...(ro ? [] : [methodSel, deliverBtn])]);
 }
 
 /* ===================== 노무비·장비 집계 탭의 월별 계약서 목록 ===================== */
@@ -420,7 +422,8 @@ export function contractsSection() {
                 : el('span', { class: 'chip warn' }, '교부 미기록')),
             el('td', null, c
               ? el('button', { type: 'button', class: 'btn sm', 'data-lc-act': 'open', onclick: () => openSignedContract(c) }, '보기')
-              : el('button', { type: 'button', class: 'btn sm pri', 'data-lc-act': 'new', onclick: () => openContractModal(w, month, cs, null) }, '작성')));
+              : isExec() ? el('span', { class: 'chip' }, '미작성')
+                : el('button', { type: 'button', class: 'btn sm pri', 'data-lc-act': 'new', onclick: () => openContractModal(w, month, cs, null) }, '작성')));
         }))))
       : el('div', { class: 'empty' }, '이 달 근로계약서 대상 근로자가 없습니다. [계약 → 노무 등록 · 근로계약]에서 근로자를 등록하세요.'));
 

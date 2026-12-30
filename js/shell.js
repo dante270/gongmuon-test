@@ -1,12 +1,12 @@
 // 앱 셸 (v4.6 1차 이식) — 3역할(대표·본사·소장) 메뉴 분리 · PC 상단 1단 탭 + 호버 드롭다운 · 모바일 상단 2줄 칩
 //   본사(hq): 계약 | 서류 | 확인·마감 | 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
 //   소장(manager): 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
-//   대표(exec, 보기 전용): 경영 현황 | 원가·기성
+//   대표(exec, 보기 전용): 경영 현황 | 원가·기성 | 계약 | 서류 | 확인·마감 | 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사 (본사 탭 전부 열람 · 쓰기 버튼 숨김)
 import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js';
 import { sb } from './client.js';
 import { loadAll, fetchMemberships, fetchCompany } from './data.js';
 import { el, $, flash, today } from './util.js';
-import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js';
+import { isHQ, isExec, isViewAll, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js';
 import { PLAN_LABEL } from './config.js';
 import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js';
 import { viewCheck } from './views/check.js';
@@ -26,17 +26,20 @@ import { viewCost } from './views/cost.js';
 
 /* ===================== 역할별 탭 정의 ===================== */
 
+// 본사 탭 7개 — 대표(exec)도 같은 탭을 보기 전용으로 연다 (경영 현황·원가·기성 뒤에 붙는다)
+const HQ_TABS = [
+  ['contracts', '계약', '계약'],
+  ['docs', '서류', '서류'],
+  ['check', '확인·마감', '확인'],
+  ['daily', '현장일보', '일보'],
+  ['receipt', '경비·영수증', '영수증'],
+  ['safety', '안전관리비', '안전비'],
+  ['bill', '기성·외주·추가공사', '기성'],
+];
+
 export const ROLE_TABS = {
-  exec: [['ceo', '경영 현황', '경영'], ['money', '원가·기성', '원가']],
-  hq: [
-    ['contracts', '계약', '계약'],
-    ['docs', '서류', '서류'],
-    ['check', '확인·마감', '확인'],
-    ['daily', '현장일보', '일보'],
-    ['receipt', '경비·영수증', '영수증'],
-    ['safety', '안전관리비', '안전비'],
-    ['bill', '기성·외주·추가공사', '기성'],
-  ],
+  exec: [['ceo', '경영 현황', '경영'], ['money', '원가·기성', '원가'], ...HQ_TABS],
+  hq: HQ_TABS,
   manager: [
     ['daily', '현장일보', '일보'],
     ['receipt', '경비·영수증', '영수증'],
@@ -55,9 +58,9 @@ export const myRole = () => (isExec() ? 'exec' : isHQ() ? 'hq' : 'manager');
 export const roleTabs = () => ROLE_TABS[myRole()] || ROLE_TABS.hq;
 export const allowedTab = t => roleTabs().some(x => x[0] === t) || (isHQ() && t === 'ceo');   // 본사는 대표 경영 현황을 미리보기로 열 수 있다 (탭에는 안 보임)
 export const tabSheets = t => {
-  if (t === 'contracts') return isHQ() ? CONTRACT_SHEETS : [];
-  if (t === 'docs') return isHQ() ? DOC_SHEETS : [];
-  if (t === 'bill') return isHQ() ? BILL_HQ : BILL_MGR;
+  if (t === 'contracts') return isViewAll() ? CONTRACT_SHEETS : [];
+  if (t === 'docs') return isViewAll() ? DOC_SHEETS : [];
+  if (t === 'bill') return isViewAll() ? BILL_HQ : BILL_MGR;
   return [];
 };
 
@@ -124,7 +127,17 @@ function syncHeader() {
   if (!S.company || !S.membership) return;
   $('hd-company').textContent = S.company.name;
   $('hd-plan').textContent = (PLAN_LABEL[S.company.plan] || S.company.plan) + ' · 현장 ' + S.data.sites.length + '/' + S.company.max_sites;
-  $('hd-user').textContent = (S.membership.name || '사용자') + ' · ' + roleLabel();
+  const u = $('hd-user');
+  if (isExec()) {
+    // 대표 · 보기 전용 — 상단 배지로 간결하게 안내한다
+    u.textContent = '대표 · 보기 전용';
+    u.classList.add('ro');
+    u.title = '대표 — 본사 화면을 보기 전용으로 열람합니다 (저장·확정·지급·삭제 불가)';
+  } else {
+    u.textContent = (S.membership.name || '사용자') + ' · ' + roleLabel();
+    u.classList.remove('ro');
+    u.removeAttribute('title');
+  }
   buildNav();
   for (const b of document.querySelectorAll('#tabs .tabbtn')) b.setAttribute('aria-selected', String(b.dataset.tab === S.tab));
   markDd();
@@ -188,6 +201,9 @@ export function render() {
     v.append(el('div', { class: 'subnav', role: 'tablist', 'aria-label': '하위 화면' },
       sheets.map(([k, label], i) => el('button', { type: 'button', role: 'tab', 'data-sheet-btn': k, 'aria-selected': String(k === cur),
         onclick: () => { S.sheet[S.tab] = k; render(); } }, el('i', null, String(i + 1)), label))));
+  }
+  if (isExec() && S.tab !== 'ceo' && S.tab !== 'money') {
+    v.append(el('div', { class: 'note ro-banner', id: 'exec-ro-banner' }, '대표 · 보기 전용 화면입니다. 회사 전체 자료를 열람할 수 있으며, 저장·확정·반려·지급 처리·삭제 버튼은 표시되지 않습니다.'));
   }
   window.__renderSeq = (window.__renderSeq || 0) + 1;
   try {
@@ -326,7 +342,8 @@ export async function enterApp(session) {
     await loadAll();
     $('app-root').hidden = false;
     const nav = document.getElementById('tabs'); if (nav) nav.dataset.role = '';
-    S.tab = allowedTab(S.tab) ? S.tab : roleTabs()[0][0];
+    // 대표(exec)의 기본 착지지는 기존대로 경영 현황(S.tab 초기값 'daily' 가 허용 탭이 되어도 ceo 로)
+    S.tab = isExec() ? 'ceo' : (allowedTab(S.tab) ? S.tab : roleTabs()[0][0]);
     if (!isExec()) ensureDailySite();
     render();
     startRealtime();

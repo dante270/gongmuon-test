@@ -3,14 +3,15 @@
 import { S } from '../state.js';
 import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js';
 import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
-import { isHQ, mySites, siteById, siteName } from '../derive.js';
+import { isHQ, isExec, mySites, siteById, siteName } from '../derive.js';
 import { BUDGET_CATS } from '../config.js';
 import { siteCost } from '../cost.js';
 import { render, reloadNow, setTab } from '../shell.js';
 
 export function viewBill() {
+  const ro = isExec();   // 대표 · 보기 전용 — 공정률·실행예산·단가표 입력을 숨기고 금액만 보여 준다
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, isHQ() ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
+  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.bill.site || !sites.some(s => s.id === S.bill.site)) S.bill.site = sites[0].id;
   const sid = S.bill.site;
   const site = siteById(sid) || {};
@@ -23,7 +24,7 @@ export function viewBill() {
       el('select', { id: 'bl-site', onchange: e => { S.bill.site = e.target.value; S.bill.draft = false; S.bill.bud = {}; S.bill.prg = null; S.bill.prev = null; render(); } },
         sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))));
 
-  if (!isHQ()) {
+  if (!isHQ() && !ro) {
     wrap.append(el('section', { class: 'card', id: 'bl-hq-only' },
       el('h2', null, '실행예산 · 기성청구는 본사 화면입니다'),
       el('div', { class: 'sub' }, '도급금액·실행예산·기성청구 금액은 본사와 대표(보기 전용)만 볼 수 있습니다. 현장소장은 [일보] 탭에서 출역·사진을 올리고, [서류] 탭에서 출역·노무비·근로계약·사진대지를 확인합니다.')));
@@ -62,9 +63,9 @@ export function viewBill() {
     stat('예상 이익', won(profit) + ' · ' + fg(margin) + '%')));
 
   /* ---------- 이번 달 누계 공정률 ---------- */
-  const prgInp = el('input', { id: 'prgNum', type: 'number', min: '0', max: '100', step: '0.1', value: String(progress), 'aria-label': '이번 달 누계 공정률', style: 'max-width:120px', oninput: e => { S.bill.prg = e.target.value; } });
-  const prevInp = el('input', { id: 'prgPrev', type: 'number', min: '0', max: '100', step: '0.1', value: String(prevP), 'aria-label': '전월 누계 공정률', style: 'max-width:120px', oninput: e => { S.bill.prev = e.target.value; } });
-  const prgSave = el('button', { type: 'button', class: 'btn pri', id: 'btn-save-progress', onclick: async ev => {
+  const prgInp = el('input', { id: 'prgNum', type: 'number', min: '0', max: '100', step: '0.1', value: String(progress), 'aria-label': '이번 달 누계 공정률', style: 'max-width:120px', disabled: ro || null, oninput: e => { S.bill.prg = e.target.value; } });
+  const prevInp = el('input', { id: 'prgPrev', type: 'number', min: '0', max: '100', step: '0.1', value: String(prevP), 'aria-label': '전월 누계 공정률', style: 'max-width:120px', disabled: ro || null, oninput: e => { S.bill.prev = e.target.value; } });
+  const prgSave = ro ? el('span', { class: 'ksub' }, '공정률 저장은 본사가 합니다.') : el('button', { type: 'button', class: 'btn pri', id: 'btn-save-progress', onclick: async ev => {
     const p = Math.max(0, Math.min(100, Number(prgInp.value) || 0)), pv = Math.max(0, Math.min(100, Number(prevInp.value) || 0));
     if (pv > p) { flash('전월 누계 공정률이 이번 달 누계보다 클 수 없습니다.', 'warn'); return; }
     ev.target.disabled = true;
@@ -85,8 +86,8 @@ export function viewBill() {
   /* ---------- 실행예산 대비표 ---------- */
   const budInputs = {};
   const bRows = rows.map(r => {
-    const inp = moneyInput({ value: num(r.budget), 'data-input': 'budget', 'data-cat': r.cat, 'aria-label': r.name + ' 실행예산', style: 'max-width:130px;text-align:right', id: 'bud-' + r.cat, oninput: e => { S.bill.bud[r.cat] = unc(e.target.value); } });
-    budInputs[r.cat] = inp;
+    const inp = ro ? won(r.budget) : moneyInput({ value: num(r.budget), 'data-input': 'budget', 'data-cat': r.cat, 'aria-label': r.name + ' 실행예산', style: 'max-width:130px;text-align:right', id: 'bud-' + r.cat, oninput: e => { S.bill.bud[r.cat] = unc(e.target.value); } });
+    if (!ro) budInputs[r.cat] = inp;
     const cls = r.diff > 0 ? 'bad' : 'ok';
     const diffTxt = r.diff > 0 ? '▲ +' + won(r.diff) + ' (+' + fg(r.dr) + '%)' : (Math.abs(r.diff) < 1 ? '예산대로' : '▼ ' + won(r.diff) + ' (' + fg(r.dr) + '%)');
     return el('tr', { 'data-cat': r.cat },
@@ -97,7 +98,7 @@ export function viewBill() {
   bRows.push(el('tr', { style: 'background:var(--tint);font-weight:800' },
     td('합계'), td(won(sum.budget), 'n'), td(fg(sum.ar) + '%', 'n'), td(won(sum.act), 'n'), td('', 'n'), td(won(sum.forecast), 'n'),
     td(el('span', { class: 'chip ' + (sum.diff > 0 ? 'bad' : 'ok') }, sum.diff > 0 ? '▲ +' + won(sum.diff) : '▼ ' + won(sum.diff)), 'n')));
-  const budSave = el('button', { type: 'button', class: 'btn pri sm', id: 'btn-save-budget', onclick: async ev => {
+  const budSave = ro ? el('span', { class: 'ksub' }, '실행예산 저장은 본사가 합니다.') : el('button', { type: 'button', class: 'btn pri sm', id: 'btn-save-budget', onclick: async ev => {
     ev.target.disabled = true;
     const payload = BUDGET_CATS.map(([cat, name]) => ({ cat, name, budget: Math.max(0, S.bill.bud[cat] != null ? Number(S.bill.bud[cat]) : unc(budInputs[cat].value)) }));
     const res = await saveSiteBudgets(sid, S.company.id, payload);
@@ -118,8 +119,8 @@ export function viewBill() {
       ? el('div', { class: 'note bad', id: 'bl-over-note', style: 'margin-top:10px' }, '이 속도면 준공 때 실행예산을 ', el('b', null, won(sum.diff) + '원'), ' 넘습니다 — 단가를 다시 보세요.')
       : el('div', { class: 'note ok', id: 'bl-over-note', style: 'margin-top:10px' }, '예상 최종원가가 실행예산 이내입니다 (' + won(sum.diff) + '원).')));
   wrap.append(el('div', { class: 'row', style: 'gap:8px' },
-    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; render(); } }, '외주(협력업체) · 도급 · 지급 처리'),
-    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'cost'; render(); } }, '현장 원가 상세 · 추가공사'),
+    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; render(); } }, ro ? '외주(협력업체) · 도급 내역' : '외주(협력업체) · 도급 · 지급 처리'),
+    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'cost'; render(); } }, ro ? '현장 원가 상세' : '현장 원가 상세 · 추가공사'),
     el('span', { class: 'ksub' }, '하위 시트로 이동합니다. 원도급 기성·수금·청구서는 다루지 않습니다.')));
 
   /* ---------- 실행예산 단가표 (영수증 단가 초과 경고 기준) ---------- */
@@ -141,8 +142,9 @@ export function viewBill() {
     el('h2', null, '실행예산 단가표 (' + bItems.length + '품목)'),
     el('div', { class: 'sub' }, '영수증·거래명세서 품목의 단가를 이 표와 대조해 실행예산 단가 초과를 경고합니다 (영수증 탭).'),
     bItems.length ? table(['품목', '규격', '단위', '실행예산 단가 (원)', ''], bItems.map(b => el('tr', null, td(b.name), td(b.spec || '—'), td(b.unit || '—'), td(num(b.unit_price), 'n'),
-      td(el('button', { type: 'button', class: 'btn sm bad', onclick: async ev => { ev.target.disabled = true; const r = await deleteBudgetItem(b); if (!r.ok) flash(r.message, 'bad'); await reloadNow(); } }, '삭제')))), null, [3]) : el('div', { class: 'empty' }, '등록된 단가표 품목이 없습니다.'),
-    el('div', { class: 'row', style: 'margin-top:8px' }, el('label', { class: 'f' }, '품목', itName), el('label', { class: 'f' }, '규격', itSpec), el('label', { class: 'f' }, '단위', itUnit), el('label', { class: 'f' }, '단가 (원)', itPrice), addItem)));
+      td(ro ? '' : el('button', { type: 'button', class: 'btn sm bad', onclick: async ev => { ev.target.disabled = true; const r = await deleteBudgetItem(b); if (!r.ok) flash(r.message, 'bad'); await reloadNow(); } }, '삭제')))), null, [3]) : el('div', { class: 'empty' }, '등록된 단가표 품목이 없습니다.'),
+    ro ? el('div', { class: 'ksub', style: 'margin-top:8px' }, '실행예산 단가표 등록·삭제는 본사가 합니다.')
+      : el('div', { class: 'row', style: 'margin-top:8px' }, el('label', { class: 'f' }, '품목', itName), el('label', { class: 'f' }, '규격', itSpec), el('label', { class: 'f' }, '단위', itUnit), el('label', { class: 'f' }, '단가 (원)', itPrice), addItem)));
 
   return wrap;
 }

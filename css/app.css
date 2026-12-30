@@ -551,7 +551,7 @@ button.wmain:hover{border-color:var(--hover);background:#F9FAFB}
 }
 
 /* ===== v4.6 1차 이식 (2026-12-30) — 3역할 탭 · PC 호버 드롭다운 · 모바일 상단 2줄 칩 · 정책 스위치 · 미지급금 · 회사 DB 검색 ===== */
-nav.tabs{display:flex;gap:2px;overflow:visible;align-items:stretch}
+nav.tabs{display:flex;flex-wrap:wrap;gap:2px;overflow:visible;align-items:stretch}
 nav.tabs .tabitem{position:relative;display:flex;flex:none}
 nav.tabs .tabbtn{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--sub);min-height:46px;padding:0 13px;font-size:15px;font-weight:600;letter-spacing:-.02em;border-bottom:3px solid transparent;white-space:nowrap}
 nav.tabs .tabbtn .ts{display:none}
@@ -619,4 +619,12 @@ nav.tabs .tabitem.has-dd.open .tabbtn::after{transform:translateY(1px) rotate(-1
   .subnav button{font-size:12.5px;padding:0 10px}
   .dbcols{grid-template-columns:1fr}
   .polrow .mlbl{min-width:0}
+}
+
+/* ===== 대표(exec) 보기 전용 — 상단 배지 · 본사 탭 열람 안내 (2026-12-30) ===== */
+.user-chip.ro{background:var(--warnbg);color:var(--warn);border:1px solid #FDE9B5;border-radius:999px;padding:5px 12px;font-weight:800;font-size:13px;white-space:nowrap}
+.note.ro-banner{background:var(--tint);color:var(--ort);border:1px solid var(--tint2);padding:8px 14px;font-size:13px;font-weight:700;line-height:1.5}
+.ro-static{display:inline-flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:13.5px}
+@media(max-width:760px){
+  .user-chip.ro{max-width:none;font-size:11.5px;padding:4px 9px;flex:0 0 auto}
 }

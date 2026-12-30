@@ -2,22 +2,22 @@
 import { S } from '../state.js';
 import { sb, errorText } from '../client.js';
 import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
-import { isHQ, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js';
 import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js';
 import { createWorker, createEquipment, updateRow } from '../data.js';
 import { venIn } from './subcon.js';
 import { render, reloadNow } from '../shell.js';
 
 export function viewMasters() {
-  if (!isHQ() && S.masters.sub === 'sites') S.masters.sub = 'workers';
+  if (!isHQ() && !isExec() && S.masters.sub === 'sites') S.masters.sub = 'workers';
   const wrap = col();
   wrap.append(el('div', null,
     el('h1', { text: '명부·현장 관리' }),
-    el('div', { class: 'sub', text: isHQ()
+    el('div', { class: 'sub', text: (isHQ() || isExec())
       ? '요금제 현장 수 한도, 현장 등록, 현장소장 초대·배정, 근로자·장비 명부를 관리합니다.'
       : '본사 근로자·장비 명부를 조회하고, 배정된 현장에 새 근로자·장비를 등록할 수 있습니다.' })));
 
-  const subs = isHQ()
+  const subs = (isHQ() || isExec())
     ? [['sites', '현장·소장'], ['workers', '근로자'], ['equipment', '장비']]
     : [['workers', '근로자'], ['equipment', '장비']];
   wrap.append(el('div', { class: 'subtabs', role: 'group', 'aria-label': '명부 구분' },
@@ -93,6 +93,17 @@ function memberSwitch(m) {
 function policyBox(s) {
   const pp = sitePeriod(s);
   const kind = siteKind(s), managed = safetyManaged(s), done = siteDone(s) || s.status === '준공';
+  if (isExec()) {
+    // 대표 · 보기 전용 — 스위치를 눌러 바꿀 수 없게 현재 값만 정적으로 보여 준다
+    return el('div', { class: 'policybox', 'data-policy-site': s.id },
+      el('div', { class: 'polrow' },
+        el('span', { class: 'mlbl' }, '공사기간'),
+        el('span', { class: 'sitedates' }, el('span', { class: 'sd-lbl' }, '착공'), el('b', null, s.start_date ? dshort(s.start_date) : '미입력'), ' ~ ', el('span', { class: 'sd-lbl' }, '준공'), el('b', null, s.end_date ? dshort(s.end_date) : '미입력')),
+        el('span', { class: 'ddchip ' + pp.cls, id: 'site-dd-' + s.id }, pp.badge), pp.has || pp.done ? el('span', { class: 'elapb' }, pp.elapTxt) : null),
+      el('div', { class: 'polrow' }, el('span', { class: 'mlbl' }, '발주 구분'), el('span', { class: 'chip' + (kind === '관급' ? ' or' : '') }, kind)),
+      el('div', { class: 'polrow' }, el('span', { class: 'mlbl' }, '안전관리비 정산 관리'), el('span', { class: 'chip ' + (managed ? 'ok' : '') }, managed ? '적용' : '미적용')),
+      el('div', { class: 'polrow' }, el('span', { class: 'mlbl' }, '현장 상태'), el('span', { class: 'chip ' + (done ? 'ok' : '') }, done ? '준공 완료' + (siteDoneDate(s) ? ' (' + siteDoneDate(s) + ')' : '') : '진행 중')));
+  }
   const patch = async (p, msg) => {
     const r = await updateRow('sites', s.id, p);
     if (!r.ok) { flash(r.message, 'bad'); return; }
@@ -183,7 +194,8 @@ export function viewSites() {
     await reloadNow();
   } }, '현장 등록');
 
-  box.append(el('section', { class: 'card' },
+  // 대표 · 보기 전용 — 현장 등록 폼은 본사만 본다
+  if (!isExec()) box.append(el('section', { class: 'card' },
     el('h2', null, '현장 등록'),
     el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, 'Starter 요금제는 현장을 2곳까지 등록할 수 있습니다. 한도를 넘으면 DB가 막고 그 안내 문구를 그대로 보여 줍니다.'),
     el('div', { class: 'row' },
@@ -222,8 +234,8 @@ export function viewSites() {
           el('span', { class: 'chip' + (s.status === '진행' ? ' ok' : '') }, s.status), ' ',
           el('span', { class: 'sub' }, won(s.amount))),
         el('div', { class: 'row', style: 'gap:6px' },
-          el('button', { type: 'button', class: 'btn sm', onclick: () => openSiteWbs(s) }, '공종·비중 설정'),
-          el('button', { type: 'button', class: 'btn sm bad', onclick: async () => {
+          isExec() ? null : el('button', { type: 'button', class: 'btn sm', onclick: () => openSiteWbs(s) }, '공종·비중 설정'),
+          isExec() ? null : el('button', { type: 'button', class: 'btn sm bad', onclick: async () => {
             if (!window.confirm('[' + s.name + '] 현장을 지울까요? 이 현장의 작업일보·경비·안전관리비 기록도 함께 지워집니다.')) return;
             const { data, error } = await sb.from('sites').delete().eq('id', s.id).select('id');
             if (error) { flash('현장을 지우지 못했습니다: ' + errorText(error), 'bad'); return; }
@@ -240,13 +252,13 @@ export function viewSites() {
       el('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
         el('span', { class: 'sub', style: 'font-weight:700' }, '배정 소장:'),
         mgrs.length ? mgrs.map(x => el('span', { class: 'chip warn' }, x.member.name + ' 소장 ',
-          el('button', { type: 'button', class: 'btn sm bad', style: 'min-height:28px;padding:0 8px;margin-left:4px', 'aria-label': x.member.name + ' 소장 배정 해제', onclick: async () => {
+          isExec() ? null : el('button', { type: 'button', class: 'btn sm bad', style: 'min-height:28px;padding:0 8px;margin-left:4px', 'aria-label': x.member.name + ' 소장 배정 해제', onclick: async () => {
             const { error } = await sb.from('site_managers').delete().eq('id', x.assignment.id).select('id');
             if (error) { flash('배정을 해제하지 못했습니다: ' + errorText(error), 'bad'); return; }
             flash(x.member.name + ' 소장의 ' + s.name + ' 배정을 해제했습니다.');
             await reloadNow();
           } }, '해제'))) : el('span', { class: 'sub' }, '없음'),
-        candidates.length ? msel : null, candidates.length ? assignBtn : null)));
+        (!isExec() && candidates.length) ? msel : null, (!isExec() && candidates.length) ? assignBtn : null)));
   }
   box.append(listCard);
 
@@ -277,12 +289,12 @@ export function viewSites() {
     el('h2', null, '구성원 (' + members.length + '명)'),
     el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '초대할 분은 먼저 같은 이메일로 공무온에 회원가입해야 합니다(이메일 인증 완료 후). 가입한 이메일을 찾아 회사 구성원으로 연결합니다.'),
     members.length ? table(['이름', '역할', '연락처', '상태', ''], members.map(m => el('tr', null,
-      td(m.name + (m.user_id === S.user.id ? ' (나)' : '')), td(m.role === 'hq' ? '본사 (hq)' : m.role === 'exec' ? '대표 · 보기 전용 (exec)' : '현장소장 (manager)'), td(m.phone || '—'), td(m.active === false ? '사용 중지' : '사용 중'), td(m.user_id === S.user.id ? '' : memberSwitch(m))))) : el('div', { class: 'empty' }, '구성원이 없습니다.'),
-    el('h3', null, '구성원 추가 (이메일로 찾기)'),
-    el('div', { class: 'row' },
+      td(m.name + (m.user_id === S.user.id ? ' (나)' : '')), td(m.role === 'hq' ? '본사 (hq)' : m.role === 'exec' ? '대표 · 보기 전용 (exec)' : '현장소장 (manager)'), td(m.phone || '—'), td(m.active === false ? '사용 중지' : '사용 중'), td(m.user_id === S.user.id || isExec() ? '' : memberSwitch(m))))) : el('div', { class: 'empty' }, '구성원이 없습니다.'),
+    isExec() ? null : el('h3', null, '구성원 추가 (이메일로 찾기)'),
+    isExec() ? null : el('div', { class: 'row' },
       el('label', { class: 'f' }, '가입 이메일 *', mem.email), el('label', { class: 'f' }, '이름', mem.name),
       el('label', { class: 'f' }, '연락처', mem.phone), el('label', { class: 'f' }, '역할', mem.role)),
-    el('div', { class: 'row', style: 'margin-top:8px' }, invBtn,
+    isExec() ? null : el('div', { class: 'row', style: 'margin-top:8px' }, invBtn,
       el('span', { class: 'sub', style: 'flex:1 1 220px' }, '예: 현장소장 계정이 먼저 회원가입(이메일 확인)을 마친 뒤 여기서 이메일로 추가하면 됩니다.'))));
   return box;
 }
@@ -292,11 +304,12 @@ export function viewSites() {
 export function viewWorkers() {
   const box = col();
   const sites = mySites();
-  const siteOpt = isHQ()
+  const viewAll = isHQ() || isExec();
+  const siteOpt = viewAll
     ? el('select', { id: 'wk-site' }, el('option', { value: '' }, '주 현장 없음'), allSites().map(s => el('option', { value: s.id, selected: s.id === S.masters.workerSite }, s.name)))
     : el('select', { id: 'wk-site' }, sites.map(s => el('option', { value: s.id, selected: s.id === (S.masters.workerSite || (sites[0] && sites[0].id)) }, s.name)));
-  if (!isHQ()) { if (!S.masters.workerSite || !sites.some(s => s.id === S.masters.workerSite)) S.masters.workerSite = sites[0] ? sites[0].id : ''; }
-  siteOpt.value = isHQ() ? (S.masters.workerSite || '') : S.masters.workerSite;
+  if (!viewAll) { if (!S.masters.workerSite || !sites.some(s => s.id === S.masters.workerSite)) S.masters.workerSite = sites[0] ? sites[0].id : ''; }
+  siteOpt.value = viewAll ? (S.masters.workerSite || '') : S.masters.workerSite;
   siteOpt.addEventListener('change', e => { S.masters.workerSite = e.target.value; });
 
   const f = {
@@ -330,9 +343,10 @@ export function viewWorkers() {
     await reloadNow();
   } }, '근로자 등록');
 
-  box.append(el('section', { class: 'card' },
+  // 대표 · 보기 전용 — 근로자 등록 폼은 숨김
+  if (!isExec()) box.append(el('section', { class: 'card' },
     el('h2', null, '근로자 등록'),
-    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, isHQ()
+    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, (isHQ() || isExec())
       ? '회사 공용 근로자 명부입니다. 여기서 등록한 근로자는 모든 현장의 출역 입력에서 고를 수 있습니다.'
       : '현장소장이 등록하는 근로자는 [등록 현장]에 연결되어 본사 확인 대상이 됩니다(현장 신규 등록).'),
     el('div', { class: 'row' },
@@ -346,12 +360,12 @@ export function viewWorkers() {
   const workers = S.data.workers || [];
   const card = el('section', { class: 'card flat' },
     el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '근로자 명부 (' + workers.length + '명)'),
-      isHQ() ? null : el('div', { class: 'sub' }, '연락처는 내 현장에 소속되거나 출역한 근로자만 보입니다.')));
+      (isHQ() || isExec()) ? null : el('div', { class: 'sub' }, '연락처는 내 현장에 소속되거나 출역한 근로자만 보입니다.')));
   if (!workers.length) card.append(el('div', { class: 'empty' }, '등록된 근로자가 없습니다.'));
   else card.append(table(['이름', '직종', '구분', '소속', '일당', '연락처', '등록 경로', ''], workers.map(w => el('tr', null,
     td(el('b', null, w.name)), td(w.job || '—'), td(w.pay_type), td(w.org || '—'), td(num(w.wage), 'n'), td(w.phone || '—'),
     td(w.from_site ? chips([['warn', '현장 신규 등록']]) : '본사'),
-    td(isHQ() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': w.name + ' 삭제', onclick: async () => {
+    td(isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': w.name + ' 삭제', onclick: async () => {
       if (!window.confirm(w.name + ' 님을 근로자 명부에서 지울까요?')) return;
       const { data, error } = await sb.from('workers').delete().eq('id', w.id).select('id');
       if (error) { flash('지우지 못했습니다: ' + errorText(error), 'bad'); return; }
@@ -368,11 +382,12 @@ export function viewWorkers() {
 export function viewEquipment() {
   const box = col();
   const sites = mySites();
-  const siteOpt = isHQ()
+  const viewAll = isHQ() || isExec();
+  const siteOpt = viewAll
     ? el('select', { id: 'eq-site' }, el('option', { value: '' }, '주 현장 없음'), allSites().map(s => el('option', { value: s.id, selected: s.id === S.masters.equipSite }, s.name)))
     : el('select', { id: 'eq-site' }, sites.map(s => el('option', { value: s.id, selected: s.id === (S.masters.equipSite || (sites[0] && sites[0].id)) }, s.name)));
-  if (!isHQ()) { if (!S.masters.equipSite || !sites.some(s => s.id === S.masters.equipSite)) S.masters.equipSite = sites[0] ? sites[0].id : ''; }
-  siteOpt.value = isHQ() ? (S.masters.equipSite || '') : S.masters.equipSite;
+  if (!viewAll) { if (!S.masters.equipSite || !sites.some(s => s.id === S.masters.equipSite)) S.masters.equipSite = sites[0] ? sites[0].id : ''; }
+  siteOpt.value = viewAll ? (S.masters.equipSite || '') : S.masters.equipSite;
   siteOpt.addEventListener('change', e => { S.masters.equipSite = e.target.value; });
 
   const KINDS = ['굴착기', '지게차', '기중기', '덤프트럭', '카고크레인', '고소작업차', '사다리차', '콘크리트펌프', '살수차', '기타'];
@@ -411,7 +426,8 @@ export function viewEquipment() {
     await reloadNow();
   } }, '장비 등록');
 
-  box.append(el('section', { class: 'card' },
+  // 대표 · 보기 전용 — 장비 등록 폼은 숨김
+  if (!isExec()) box.append(el('section', { class: 'card' },
     el('h2', null, '장비 등록'),
     el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '회사 공용 장비 명부입니다. 건설기계·화물차의 1일 임대료나 월대 금액을 적어 두면 출역·작업일보에서 금액이 자동으로 들어갑니다.'),
     el('div', { class: 'row' },
@@ -430,14 +446,14 @@ export function viewEquipment() {
   const eqs = S.data.equipment || [];
   const card = el('section', { class: 'card flat' },
     el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '장비 명부 (' + eqs.length + '대)'),
-      isHQ() ? null : el('div', { class: 'sub' }, '운전원 연락처는 내 현장에 소속되거나 투입된 장비만 보입니다.')));
+      (isHQ() || isExec()) ? null : el('div', { class: 'sub' }, '운전원 연락처는 내 현장에 소속되거나 투입된 장비만 보입니다.')));
   if (!eqs.length) card.append(el('div', { class: 'empty' }, '등록된 장비가 없습니다.'));
   else card.append(table(['종류', '규격', '등록번호', '업체', '1일 임대료', '월대', '운전원', '등록 경로', ''], eqs.map(q => el('tr', null,
     td(el('b', null, q.kind)), td(q.spec || '—'), td(q.reg_no || '—'), td(q.vendor || '—'),
     td(q.monthly ? '—' : num(q.day_rate), 'n'), td(q.monthly ? num(q.month_rate) + '원' : '—', 'n'),
     td((q.op_name || '—') + (q.op_phone ? ' · ' + q.op_phone : '')),
     td(q.from_site ? chips([['warn', '현장 신규 등록']]) : '본사'),
-    td(isHQ() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': q.kind + ' 삭제', onclick: async () => {
+    td(isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': q.kind + ' 삭제', onclick: async () => {
       if (!window.confirm(q.kind + ' ' + (q.reg_no || '') + ' 장비를 지울까요?')) return;
       const { data, error } = await sb.from('equipment').delete().eq('id', q.id).select('id');
       if (error) { flash('지우지 못했습니다: ' + errorText(error), 'bad'); return; }

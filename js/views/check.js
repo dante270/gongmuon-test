@@ -3,12 +3,14 @@
 import { S } from '../state.js';
 import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus } from '../data.js';
 import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js';
-import { isHQ, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js';
+import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js';
 import { LOG_STATUS, RECEIPT_STATUS } from '../config.js';
 import { signedFile } from './media.js';
 import { render, goInput, reloadNow, setTab } from '../shell.js';
 
 export function viewCheck() {
+  const ro = isExec();   // 대표 · 보기 전용 — 확인·확정·수정 요청·승인·반려 버튼을 숨긴다
+  const hqView = isHQ() || ro;
   const wrap = col();
   const sites = mySites();
   if (S.csite && !sites.some(s => s.id === S.csite)) S.csite = '';
@@ -27,15 +29,17 @@ export function viewCheck() {
   wrap.append(el('div', { class: 'row' },
     el('div', { style: 'flex:1 1 300px' },
       el('h1', { text: '확인' }),
-      el('div', { class: 'sub', text: isHQ()
-        ? '본사 경리 확인 화면입니다. 소장이 사진 1장으로 올린 일보와 영수증 문서를 검토해 확정·승인하거나 수정 요청·반려를 보냅니다. 확정된 일보는 소장이 다시 고칠 수 없습니다.'
-        : '맡은 현장의 작성 현황입니다. 본사가 확정하거나 수정 요청한 결과를 볼 수 있고, 수정 요청이 오면 [일보] 탭에서 고쳐 다시 올립니다.' })),
+      el('div', { class: 'sub', text: ro
+        ? '대표 보기 전용 — 소장이 올린 일보와 영수증 문서의 확인·확정 현황을 열람합니다. 확정·수정 요청·승인·반려는 본사 [확인·마감]에서 합니다.'
+        : isHQ()
+          ? '본사 경리 확인 화면입니다. 소장이 사진 1장으로 올린 일보와 영수증 문서를 검토해 확정·승인하거나 수정 요청·반려를 보냅니다. 확정된 일보는 소장이 다시 고칠 수 없습니다.'
+          : '맡은 현장의 작성 현황입니다. 본사가 확정하거나 수정 요청한 결과를 볼 수 있고, 수정 요청이 오면 [일보] 탭에서 고쳐 다시 올립니다.' })),
     sites.length > 1 ? el('label', { class: 'f', style: 'flex:0 1 240px' }, '현장',
       el('select', { id: 'ck-site', onchange: e => { S.csite = e.target.value; render(); } },
         el('option', { value: '' }, '전체 현장'),
         sites.map(s => el('option', { value: s.id, selected: s.id === S.csite }, s.name)))) : null));
 
-  if (isHQ()) {
+  if (hqView) {
     /* ---------- 대표 요약 · 손실 방어 지표 (실제 데이터) ---------- */
     const missingItems = S.data.safetyItems.filter(x => vis.has(x.site_id) && safeMissing(x).length && safetyManaged(siteById(x.site_id)));
     const cutRisk = missingItems.reduce((s, x) => s + (Number(x.amount) || 0), 0);
@@ -87,10 +91,10 @@ export function viewCheck() {
       el('h2', null, '관리 화면'),
       el('div', { class: 'row', style: 'gap:8px;align-items:center' },
         el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('contracts') }, '계약 (현장·노무·장비·외주)'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; setTab('bill'); } }, '기성·외주·추가공사 (지급 처리)'),
+        el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; setTab('bill'); } }, ro ? '기성·외주·추가공사' : '기성·외주·추가공사 (지급 처리)'),
         el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('safety') }, '안전관리비'),
         el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('docs', 'ledger') }, '경리 내보내기'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('ceo') }, '대표 경영 현황 미리보기'))));
+        ro ? null : el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('ceo') }, '대표 경영 현황 미리보기'))));
   } else {
     /* ---------- 소장: 내 작성 현황 ---------- */
     if (returned.length) {
@@ -175,21 +179,21 @@ function logCard(log, reviewable) {
     rs.forEach(r => {
       const st = r.status === 'ok' ? 'ok' : r.status === 'rej' ? 'bad' : 'warn';
       const label = r.status === 'ok' ? '경비 확정' : r.status === 'rej' ? '경비 반려' : '확인 대기';
-      const memoInput = isHQ() && r.status === 'pending' ? el('input', { placeholder: '반려 사유', style: 'width:150px;min-height:36px', 'aria-label': (r.cat || '경비') + ' 반려 사유' }) : null;
+      const memoInput = isHQ() && !isExec() && r.status === 'pending' ? el('input', { placeholder: '반려 사유', style: 'width:150px;min-height:36px', 'aria-label': (r.cat || '경비') + ' 반려 사유' }) : null;
       box.append(el('div', { class: 'w', style: 'padding:8px 0', 'data-receipt-id': r.id },
         el('div', { class: 'who' },
           el('div', { class: 'nm' }, r.cat + ' · ' + won(r.amount) + ' ', el('span', { class: 'chip ' + st }, label)),
           el('div', { class: 'jb' }, [r.pay, r.memo, r.spent_date ? dlabel(r.spent_date) : '', r.status === 'rej' && r.hq_memo ? '반려 사유: ' + r.hq_memo : ''].filter(Boolean).join(' · '))),
         el('div', { class: 'row', style: 'gap:8px;align-items:center' },
           r.receipt_path ? signedFile('receipts', r.receipt_path, r.receipt_name || '영수증', 56) : el('span', { class: 'chip warn' }, '영수증 없음'),
-          isHQ() && r.status === 'pending' ? el('button', { type: 'button', class: 'btn sm pri', onclick: async ev => {
+          isHQ() && !isExec() && r.status === 'pending' ? el('button', { type: 'button', class: 'btn sm pri', onclick: async ev => {
             ev.target.disabled = true;
             const res = await setReceiptStatus(r, 'ok', '');
             if (!res.ok) flash(res.message, 'bad'); else flash('경비 영수증을 확정했습니다.');
             await reloadNow();
           } }, '확인') : null,
           memoInput,
-          isHQ() && r.status === 'pending' ? el('button', { type: 'button', class: 'btn sm bad', onclick: async () => {
+          isHQ() && !isExec() && r.status === 'pending' ? el('button', { type: 'button', class: 'btn sm bad', onclick: async () => {
             const memo = memoInput && memoInput.value.trim();
             if (!memo) { flash('반려 사유를 적어 주세요.', 'warn'); if (memoInput) memoInput.focus(); return; }
             const res = await setReceiptStatus(r, 'rej', memo);
@@ -205,7 +209,7 @@ function logCard(log, reviewable) {
     card.append(el('ul', { class: 'hist' }, log.history.slice(-4).map(h => el('li', null, h.at + ' ' + h.who + ' ' + h.act))));
   }
 
-  if (isHQ()) {
+  if (isHQ() && !isExec()) {
     if (reviewable) {
       const memo = el('input', { placeholder: '수정 요청 사유 (예: 김○○ 공수 확인)', value: S.memo[log.id] || '', oninput: e => { S.memo[log.id] = e.target.value; } });
       card.append(el('div', { class: 'row', style: 'margin-top:10px' },
@@ -233,7 +237,7 @@ function logCard(log, reviewable) {
           await reloadNow();
         } }, '확정 해제 (다시 검토)')));
     }
-  } else if (log.status === 'returned') {
+  } else if (!isExec() && log.status === 'returned') {
     card.append(el('div', { class: 'row', style: 'margin-top:10px' },
       el('button', { type: 'button', class: 'btn pri', onclick: () => goInput(log.site_id, log.log_date) }, '일보에서 고치기')));
   }
@@ -254,7 +258,7 @@ function docCard(d) {
   if (items.length) card.append(el('div', { style: 'margin-top:6px' }, table(['품목', '규격', '수량 × 단가', '금액', '실행예산 단가'],
     items.map(it => el('tr', null, td(it.name), td(it.spec || '—'), td(num(it.qty) + ' × ' + num(it.price), 'n'), td(num(it.amount), 'n'),
       td(it.budget == null ? '—' : (it.over ? el('span', { class: 'chip bad' }, '초과 +' + num(it.price - it.budget) + ' · 예산 ' + num(it.budget)) : el('span', { class: 'chip ok' }, '예산 ' + num(it.budget))), 'n'))), null, [2, 3])));
-  if (d.status === 'reflected') {
+  if (d.status === 'reflected' && !isExec()) {
     const memo = el('input', { placeholder: '반려 사유', style: 'width:160px;min-height:36px', 'aria-label': '문서 반려 사유' });
     card.append(el('div', { class: 'row', style: 'margin-top:10px' },
       el('button', { type: 'button', class: 'btn pri', 'data-act': 'approve-doc', onclick: async ev => {

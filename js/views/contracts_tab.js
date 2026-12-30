@@ -2,7 +2,7 @@
 //   ③ 장비 등록 · 임대차계약 ④ 외주(협력업체) · 도급계약. 시트 전환은 상단 subnav(셸)가 S.sheet.contracts 를 바꾼다.
 import { S } from '../state.js';
 import { el, col } from '../util.js';
-import { isHQ, allSites, mySites } from '../derive.js';
+import { isHQ, isExec, allSites, mySites } from '../derive.js';
 import { viewSites, viewWorkers, viewEquipment } from './masters.js';
 import { contractsSection } from './contracts.js';
 import { viewSubs } from './subcon.js';
@@ -20,7 +20,7 @@ export function viewContractsTab() {
     const cc = contractsSection();
     if (cc) wrap.append(cc);
   } else if (sheet === 'equip') {
-    const sites = isHQ() ? allSites() : mySites();
+    const sites = (isHQ() || isExec()) ? allSites() : mySites();
     wrap.append(viewEquipment());
     if (sites.length) wrap.append(rentCard(sites, sites.map(s => s.id)));
     else wrap.append(el('div', { class: 'card empty' }, '등록된 현장이 없어 월대 장비 임대차계약을 아직 등록할 수 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.'));

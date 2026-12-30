@@ -5,15 +5,16 @@
 import { S } from '../state.js';
 import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js';
 import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js';
-import { isHQ, mySites, siteById, siteName, logBySiteDate } from '../derive.js';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate } from '../derive.js';
 import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js';
 import { render, reloadNow } from '../shell.js';
 
 const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 
 export function viewReceipt() {
+  const ro = isExec();   // 대표 · 보기 전용 — 사진·문서 등록, 실행예산 반영·삭제·경비 등록 폼을 숨긴다
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, isHQ() ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
+  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.receipt.site || !sites.some(s => s.id === S.receipt.site)) S.receipt.site = sites[0].id;
   const sid = S.receipt.site;
   const site = siteById(sid) || {};
@@ -115,7 +116,7 @@ export function viewReceipt() {
   const saveBtn = el('button', { type: 'button', class: 'btn pri', id: 'rc-save', onclick: onSave }, '② 문서 저장 (확인 중)');
   card.append(el('div', { class: 'row', style: 'margin-top:10px;align-items:center' }, saveBtn,
     el('span', { class: 'ksub', style: 'flex:1 1 240px' }, '저장만으로는 집행에 들어가지 않습니다. 아래 최근 문서에서 내용을 다시 보고 [실행예산에 반영]을 눌러야 반영됩니다.')));
-  wrap.append(card);
+  if (!ro) wrap.append(card);
 
   async function onSave() {
     if (!f.supplier.trim() && !f.title.trim()) { flash('공급처나 제목을 적어 주세요.', 'warn'); return; }
@@ -187,7 +188,9 @@ export function viewReceipt() {
       box.append(th);
     }
     const act = el('div', { class: 'row', style: 'margin-top:8px;gap:8px;align-items:center' });
-    if (d.status === 'review' || d.status === 'rejected') {
+    if (ro && (d.status === 'review' || d.status === 'rejected')) {
+      act.append(el('span', { class: 'chip' }, d.status === 'review' ? '확인 중 (반영 전)' : '반려됨 (수정 대기)'));
+    } else if (d.status === 'review' || d.status === 'rejected') {
       act.append(el('button', { type: 'button', class: 'btn pri sm', id: 'doc-reflect-' + d.id, 'data-act': 'reflect', onclick: async ev => {
         ev.target.disabled = true; ev.target.textContent = '반영 중…';
         const res = await reflectReceiptDoc(d);
@@ -217,7 +220,8 @@ export function viewReceipt() {
   const siteLogs = S.data.dailyLogs.filter(l => l.site_id === sid).slice().sort((a, b) => (a.log_date < b.log_date ? 1 : -1)).slice(0, 12);
   const expCard = el('section', { class: 'card', id: 'rc-expense' }, el('h2', null, '현장 경비 영수증 (식대·소모품)'),
     el('div', { class: 'sub' }, '작업일보가 있는 날의 현장 경비를 영수증 사진과 함께 올립니다. 본사가 [확인] 탭에서 확정·반려합니다. (경비 집행에 반영)'));
-  if (!siteLogs.length) expCard.append(el('div', { class: 'empty' }, '작업일보가 있는 날이 없습니다 — [일보] 탭에서 먼저 일보를 저장하세요.'));
+  if (ro) expCard.append(el('div', { class: 'sub', style: 'margin-top:6px' }, '현장 경비 영수증 등록은 현장소장·본사가 합니다. 아래는 최근 등록 현황입니다.'));
+  else if (!siteLogs.length) expCard.append(el('div', { class: 'empty' }, '작업일보가 있는 날이 없습니다 — [일보] 탭에서 먼저 일보를 저장하세요.'));
   else {
     const exDate = el('select', { id: 'rx-date' }, siteLogs.map(l => el('option', { value: l.log_date }, dl(l.log_date) + ' · ' + (l.work || '작업일보'))));
     const exCat = el('select', { id: 'rx-cat' }, EXP_CATS.map(c => el('option', { value: c }, c)));
