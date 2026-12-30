@@ -4,7 +4,7 @@
 //   · 반영은 서버 RPC(reflect_receipt_doc): 자재비 → materials, 외주비 → 외주 계약 + 확정 기성. 본사 승인은 확인 탭.
 import { S } from '../state.js';
 import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, unc, moneyInput, flash, dlabel as dl } from '../util.js';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js';
 import { isHQ, mySites, siteById, siteName, logBySiteDate } from '../derive.js';
 import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js';
 import { render, reloadNow } from '../shell.js';
@@ -108,7 +108,7 @@ export function viewReceipt() {
       table(['품목', '규격', '수량', '단위', '단가 (원)', '금액', '실행예산 단가 대조', ''], rows, null, [2, 4, 5]),
       el('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
         el('button', { type: 'button', class: 'btn sm', id: 'rc-add-item', onclick: () => { f.items.push({ name: '', spec: '', qty: 1, unit: '개', price: 0 }); render(); } }, '+ 품목 추가'),
-        el('b', { id: 'rc-total' }, '공급가액 ' + won(tot) + ' · 부가세 ' + won(Math.round(tot * 0.1)) + ' · 합계 ' + won(tot + Math.round(tot * 0.1))),
+        el('b', { id: 'rc-total' }, '공급가 ' + won(tot) + ' · VAT ' + won(vatOf(tot)) + ' · 합계 ' + won(tot + vatOf(tot))),
         el('span', { class: 'ksub' }, '실행예산 단가표 ' + (budgetItems.length ? budgetItems.length + '품목' : '없음 — 기성 탭에서 등록')))));
   }
 
@@ -123,13 +123,13 @@ export function viewReceipt() {
     if (!isContract) {
       items = (f.items || []).filter(it => String(it.name || '').trim() && Number(it.qty) > 0 && Number(it.price) >= 0).map(rowOf);
       if (!items.length) { flash('품목을 한 줄 이상 적어 주세요 (품목·수량·단가).', 'warn'); return; }
-      total = items.reduce((s, x) => s + x.amount, 0); vat = Math.round(total * 0.1);
+      total = items.reduce((s, x) => s + x.amount, 0); vat = vatOf(total);
       over_count = items.filter(x => x.over).length; over_amount = items.reduce((s, x) => s + (x.overAmt || 0), 0);
       if (!total) { flash('금액이 0입니다 — 수량·단가를 확인해 주세요.', 'warn'); return; }
     } else {
       total = Number(f.amount) || 0;
       if (!total) { flash('계약금액을 적어 주세요.', 'warn'); return; }
-      vat = Math.round(total * 0.1);
+      vat = vatOf(total);
       const subB = S.data.budgets.find(b => b.site_id === sid && b.cat === 'sub');
       if (subB && total > Number(subB.budget)) { over_count = 1; over_amount = total - Number(subB.budget); }
     }

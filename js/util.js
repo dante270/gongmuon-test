@@ -35,6 +35,9 @@ export const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 export function dlabel(s) { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return m + '월 ' + d + '일 (' + DOW[new Date(y, m - 1, d).getDay()] + ')'; }
 export const dshort = s => (s ? String(s).slice(0, 10).replace(/-/g, '.') : '');
 export const won = n => Math.round(Number(n) || 0).toLocaleString('ko-KR') + '원';
+// 부가세 10% — 원 미만 절사 (공급가 · VAT · 합계 3열 통일). 노무비·직영 일당은 비과세(VAT 0원)
+export const vatOf = supply => Math.floor((Number(supply) || 0) * 0.1);
+export const vatTxt = supply => 'VAT ' + num(vatOf(supply)) + ' · 합계 ' + num((Number(supply) || 0) + vatOf(supply));
 export const num = n => Math.round(Number(n) || 0).toLocaleString('ko-KR');
 export const fg = n => { const r = Math.round((Number(n) || 0) * 100) / 100; return Number.isInteger(r) ? r.toFixed(1) : String(r); };
 export const unc = v => Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')) || 0;
@@ -119,6 +122,22 @@ export function safeFileName(name) {
   const base = String(name || 'file').split(/[\\/]/).pop();
   const cleaned = base.replace(/[^\w.\-]+/g, '_').slice(-80);
   return cleaned || 'file';
+}
+
+// 엑셀(.xls) 내보내기 — 엑셀이 바로 여는 HTML 표 형식. 숫자 칸은 쉼표 없이 넣어 숫자로 읽히게 한다.
+export function downloadExcel(filename, head, rows) {
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const th = head.map(h => '<th style="background:#EEF2FF;font-weight:bold;border:1px solid #B9C4D6">' + esc(h) + '</th>').join('');
+  const tr = rows.map(r => '<tr>' + r.map(c => '<td' + (typeof c === 'number' ? ' style="text-align:right"' : '') + '>' + esc(c) + '</td>').join('') + '</tr>').join('');
+  const html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>공무온_경리내보내기</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body><table border="1"><thead><tr>' + th + '</tr></thead><tbody>' + tr + '</tbody></table></body></html>';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8' }));
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  flash(filename + ' 파일을 내려받았습니다.');
 }
 
 export function downloadCsv(filename, rows) {

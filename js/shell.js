@@ -1,5 +1,8 @@
-// 앱 셸 — 로그인 상태 진입, 헤더·탭(5탭: 일보·영수증·기성·서류·확인)·렌더링·데이터 새로고침·Realtime
-import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs } from './state.js';
+// 앱 셸 (v4.6 1차 이식) — 3역할(대표·본사·소장) 메뉴 분리 · PC 상단 1단 탭 + 호버 드롭다운 · 모바일 상단 2줄 칩
+//   본사(hq): 계약 | 서류 | 확인·마감 | 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
+//   소장(manager): 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
+//   대표(exec, 보기 전용): 경영 현황 | 원가·기성
+import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js';
 import { sb } from './client.js';
 import { loadAll, fetchMemberships, fetchCompany } from './data.js';
 import { el, $, flash, today } from './util.js';
@@ -15,24 +18,105 @@ import { viewDocs } from './views/docs.js';
 import { viewLabor } from './views/labor.js';
 import { viewGongmu } from './views/gongmu.js';
 import { viewReport } from './views/report.js';
-import { viewMasters } from './views/masters.js';
+import { viewContractsTab } from './views/contracts_tab.js';
+import { viewMoney } from './views/money.js';
+import { viewLedger } from './views/ledger.js';
+import { viewSubs } from './views/subcon.js';
+import { viewCost } from './views/cost.js';
 
-// 메인 5탭 (v2.1) + 하위 화면(대표 요약·명부·공무·집계·신고 — 탭에 링크로 진입)
-const NAV_TABS = ['daily', 'receipt', 'bill', 'docs', 'check'];
-const SUB_TABS = ['ceo', 'masters', 'gongmu', 'labor', 'report'];
-const ALL_TABS = [...NAV_TABS, ...SUB_TABS];
-// 대표(exec · 보기 전용)는 '대표 요약'만, 본사(hq)는 모든 화면, 소장은 신고 자료·대표 요약 제외
-export const allowedTab = t => {
-  if (!ALL_TABS.includes(t)) return false;
-  if (isExec()) return t === 'ceo';
-  if (isHQ()) return true;
-  return ['daily', 'receipt', 'bill', 'docs', 'check', 'masters', 'gongmu', 'labor'].includes(t);
+/* ===================== 역할별 탭 정의 ===================== */
+
+export const ROLE_TABS = {
+  exec: [['ceo', '경영 현황', '경영'], ['money', '원가·기성', '원가']],
+  hq: [
+    ['contracts', '계약', '계약'],
+    ['docs', '서류', '서류'],
+    ['check', '확인·마감', '확인'],
+    ['daily', '현장일보', '일보'],
+    ['receipt', '경비·영수증', '영수증'],
+    ['safety', '안전관리비', '안전비'],
+    ['bill', '기성·외주·추가공사', '기성'],
+  ],
+  manager: [
+    ['daily', '현장일보', '일보'],
+    ['receipt', '경비·영수증', '영수증'],
+    ['safety', '안전관리비', '안전비'],
+    ['bill', '기성·외주·추가공사', '기성'],
+  ],
+};
+
+// 탭별 하위 시트 (메뉴명 통일: 현장 · 원도급 등록 / 노무 등록 · 근로계약 / 장비 등록 · 임대차계약 / 외주(협력업체) · 도급계약)
+export const CONTRACT_SHEETS = [['site', '현장 · 원도급 등록'], ['labor', '노무 등록 · 근로계약'], ['equip', '장비 등록 · 임대차계약'], ['sub', '외주(협력업체) · 도급계약']];
+export const DOC_SHEETS = [['docs', '근로계약 · 마감 · 사진대지'], ['labor', '노무비 · 장비 집계'], ['report', '신고 자료'], ['ledger', '경리 내보내기']];
+const BILL_HQ = [['budget', '실행예산 대비표'], ['sub', '외주 · 도급 · 지급'], ['cost', '현장 원가 · 추가공사']];
+const BILL_MGR = [['sub', '외주 계약 현황'], ['cost', '현장 원가'], ['budget', '실행예산 안내']];
+
+export const myRole = () => (isExec() ? 'exec' : isHQ() ? 'hq' : 'manager');
+export const roleTabs = () => ROLE_TABS[myRole()] || ROLE_TABS.hq;
+export const allowedTab = t => roleTabs().some(x => x[0] === t) || (isHQ() && t === 'ceo');   // 본사는 대표 경영 현황을 미리보기로 열 수 있다 (탭에는 안 보임)
+export const tabSheets = t => {
+  if (t === 'contracts') return isHQ() ? CONTRACT_SHEETS : [];
+  if (t === 'docs') return isHQ() ? DOC_SHEETS : [];
+  if (t === 'bill') return isHQ() ? BILL_HQ : BILL_MGR;
+  return [];
 };
 
 const isTyping = () => {
   const a = document.activeElement;
   return !!(a && a.matches && a.matches('input,textarea,select'));
 };
+
+/* ===================== 상단 탭 (역할별 · 호버 드롭다운) ===================== */
+
+let ddTimer = null;
+function closeDd(item) {
+  if (!item) return;
+  item.classList.remove('open');
+  const b = item.querySelector('.tabbtn'); if (b) b.setAttribute('aria-expanded', 'false');
+}
+function closeAllDd() { for (const o of document.querySelectorAll('#tabs .tabitem.open')) closeDd(o); }
+function openDd(item) {
+  for (const o of document.querySelectorAll('#tabs .tabitem.open')) if (o !== item) closeDd(o);
+  if (!item.classList.contains('open')) {
+    item.classList.add('open');
+    const b = item.querySelector('.tabbtn'); if (b) b.setAttribute('aria-expanded', 'true');
+  }
+}
+function markDd() {
+  for (const b of document.querySelectorAll('#tabs .tabdd button[data-sheet]')) {
+    const on = b.dataset.tab === S.tab && (S.sheet[b.dataset.tab] || '') === b.dataset.sheet;
+    b.setAttribute('aria-current', String(on));
+  }
+}
+
+function buildNav() {
+  const nav = document.getElementById('tabs');
+  if (!nav) return;
+  const role = myRole();
+  if (nav.dataset.role === role) return;
+  nav.dataset.role = role;
+  const tabs = roleTabs();
+  nav.hidden = tabs.length <= 1;
+  nav.replaceChildren(...tabs.map(([k, long, short]) => {
+    const sheets = tabSheets(k);
+    const btn = el('button', { type: 'button', class: 'tabbtn', role: 'tab', 'data-tab': k, 'aria-selected': 'false', 'aria-controls': 'view' },
+      el('span', { class: 'tl' }, long), el('span', { class: 'ts' }, short),
+      k === 'check' ? el('span', { class: 'badge', id: 'pendBadge', hidden: true }, '0') : null);
+    const item = el('div', { class: 'tabitem' + (sheets.length ? ' has-dd' : ''), 'data-k': k }, btn);
+    if (sheets.length) {
+      btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
+      item.append(el('div', { class: 'tabdd', role: 'menu', 'aria-label': long + ' 하위 메뉴' },
+        el('div', { class: 'tabdd-in' }, sheets.map(([v, label], i) => el('button', { type: 'button', role: 'menuitem', 'data-tab': k, 'data-sheet': v,
+          onclick: () => { closeAllDd(); setTab(k, v); } }, el('i', null, String(i + 1)), label)))));
+      item.addEventListener('mouseenter', () => { clearTimeout(ddTimer); openDd(item); });
+      item.addEventListener('mouseleave', () => { clearTimeout(ddTimer); ddTimer = setTimeout(() => closeDd(item), 140); });
+      item.addEventListener('focusin', () => { clearTimeout(ddTimer); openDd(item); });
+      item.addEventListener('focusout', e => { if (!item.contains(e.relatedTarget)) closeDd(item); });
+    }
+    btn.addEventListener('click', () => { closeAllDd(); setTab(k); });
+    return item;
+  }));
+}
 
 /* ===================== 헤더 · 배지 ===================== */
 
@@ -41,16 +125,9 @@ function syncHeader() {
   $('hd-company').textContent = S.company.name;
   $('hd-plan').textContent = (PLAN_LABEL[S.company.plan] || S.company.plan) + ' · 현장 ' + S.data.sites.length + '/' + S.company.max_sites;
   $('hd-user').textContent = (S.membership.name || '사용자') + ' · ' + roleLabel();
-  let visTabs = 0;
-  for (const b of document.querySelectorAll('nav.tabs button')) {
-    const t = b.dataset.tab;
-    b.hidden = !allowedTab(t);
-    if (!b.hidden) visTabs++;
-    b.setAttribute('aria-selected', String(t === S.tab));
-  }
-  // 탭이 하나(대표 보기 전용)면 탭 바를 숨긴다
-  const navEl = document.querySelector('nav.tabs');
-  if (navEl) navEl.hidden = visTabs <= 1;
+  buildNav();
+  for (const b of document.querySelectorAll('#tabs .tabbtn')) b.setAttribute('aria-selected', String(b.dataset.tab === S.tab));
+  markDd();
   updateRealtimeChip();
 }
 
@@ -63,34 +140,58 @@ function updateRealtimeChip() {
 }
 
 function updateBadges() {
-  const pb = $('pendBadge'), gb = $('gmBadge');
-  if (isExec()) { if (pb) pb.hidden = true; if (gb) gb.hidden = true; return; }
+  const pb = $('pendBadge');
+  if (isExec()) { if (pb) pb.hidden = true; return; }
   const p = pendingLogCount() + pendingDocCount();
   if (pb) { pb.hidden = p === 0; pb.textContent = p; }
-  if (gb) { const g = gongmuBadgeCount(); gb.hidden = g === 0; gb.textContent = g; }
 }
 
 /* ===================== 렌더 ===================== */
 
-const VIEWS = { daily: viewDaily, receipt: viewReceipt, bill: viewBill, docs: viewDocs, check: viewCheck, ceo: viewCeo, labor: viewLabor, gongmu: viewGongmu, report: viewReport, masters: viewMasters };
+function sheetNode() {
+  switch (S.tab) {
+    case 'contracts': return viewContractsTab();
+    case 'docs': {
+      const sh = S.sheet.docs;
+      if (sh === 'labor') return viewLabor();
+      if (sh === 'report') return viewReport();
+      if (sh === 'ledger') return viewLedger();
+      return viewDocs();
+    }
+    case 'bill': {
+      const sh = S.sheet.bill;
+      if (sh === 'sub') return viewSubs(null, true);
+      if (sh === 'cost') return viewCost(null);
+      return viewBill();
+    }
+    case 'safety': S.gongmu.tab = 'safe'; return viewGongmu();
+    case 'check': return viewCheck();
+    case 'ceo': return viewCeo();
+    case 'money': return viewMoney();
+    case 'daily': return viewDaily();
+    case 'receipt': return viewReceipt();
+    default: return isExec() ? viewCeo() : viewDaily();
+  }
+}
 
 export function render() {
   if (!S.membership || !S.company) return;
-  if (!allowedTab(S.tab)) S.tab = isExec() ? 'ceo' : 'daily';
+  if (!allowedTab(S.tab)) S.tab = roleTabs()[0][0];
   syncHeader();
   const v = $('view');
   v.replaceChildren();
-  // 하위 화면(탭에 없는 화면)은 돌아가기 줄을 함께 그린다 (대표 보기 전용은 제외)
-  if (!isExec() && SUB_TABS.includes(S.tab)) {
-    const backTo = S.tab === 'ceo' ? 'check' : 'docs';
-    v.append(el('div', { class: 'row noprint', style: 'align-items:center;gap:10px' },
-      el('button', { type: 'button', class: 'btn sm', id: 'sub-back', onclick: () => setTab(backTo) }, '← ' + (backTo === 'check' ? '확인' : '서류') + '으로 돌아가기'),
-      el('span', { class: 'ksub' }, '공무온 v2.1 · 하위 화면')));
+  // 하위 시트 탭이 있으면 flex-wrap 칩(subnav)으로 노출 (모바일에서도 가로 넘침 없이 줄바꿈)
+  const sheets = tabSheets(S.tab);
+  if (sheets.length) {
+    if (!sheets.some(x => x[0] === S.sheet[S.tab])) S.sheet[S.tab] = sheets[0][0];
+    const cur = S.sheet[S.tab];
+    v.append(el('div', { class: 'subnav', role: 'tablist', 'aria-label': '하위 화면' },
+      sheets.map(([k, label], i) => el('button', { type: 'button', role: 'tab', 'data-sheet-btn': k, 'aria-selected': String(k === cur),
+        onclick: () => { S.sheet[S.tab] = k; render(); } }, el('i', null, String(i + 1)), label))));
   }
   window.__renderSeq = (window.__renderSeq || 0) + 1;
-  const fn = VIEWS[S.tab] || (isExec() ? viewCeo : viewDaily);
   try {
-    const node = fn();
+    const node = sheetNode();
     if (node) v.append(node);
   } catch (e) {
     console.error(e);
@@ -99,13 +200,14 @@ export function render() {
   updateBadges();
 }
 
-export function setTab(t) {
+export function setTab(t, sheet) {
   if (!allowedTab(t)) return;
   S.tab = t;
+  if (sheet) S.sheet[t] = sheet;
   if (t === 'daily') ensureDailySite();
   render();
-  // 확인·기성·서류는 다른 사람이 올린 최신 상태를 다시 불러온 뒤 보여 준다
-  if (t === 'check' || t === 'bill' || t === 'docs' || t === 'receipt') requestReload(30);
+  // 확인·기성·서류·계약은 다른 사람이 올린 최신 상태를 다시 불러온 뒤 보여 준다
+  if (t === 'check' || t === 'bill' || t === 'docs' || t === 'receipt' || t === 'contracts') requestReload(30);
 }
 
 export function goInput(siteId, date) {
@@ -223,7 +325,8 @@ export async function enterApp(session) {
     if (!S.company) throw new Error('소속 회사 정보를 불러오지 못했습니다.');
     await loadAll();
     $('app-root').hidden = false;
-    S.tab = allowedTab(S.tab) ? S.tab : (isExec() ? 'ceo' : 'daily');
+    const nav = document.getElementById('tabs'); if (nav) nav.dataset.role = '';
+    S.tab = allowedTab(S.tab) ? S.tab : roleTabs()[0][0];
     if (!isExec()) ensureDailySite();
     render();
     startRealtime();
@@ -248,8 +351,9 @@ export async function doLogout() {
   S.sub = emptySub();
   S.cost = emptyCost();
   S.report = { month: today().slice(0, 7), site: '' };
-  S.masters = { sub: 'sites', workerSite: '', equipSite: '' };
+  S.sheet = emptySheets(); S.ledger = emptyLedger(); S.dbSearch = emptyDbSearch();
   S.realtime = 'connecting';
+  const nav = document.getElementById('tabs'); if (nav) { nav.dataset.role = ''; nav.replaceChildren(); }
   showAuth();
 }
 
@@ -260,7 +364,8 @@ export async function boot() {
     flash('최신 데이터로 다시 불러왔습니다.');
   });
   $('btn-logout').addEventListener('click', doLogout);
-  for (const b of document.querySelectorAll('nav.tabs button')) b.addEventListener('click', () => setTab(b.dataset.tab));
+  document.addEventListener('click', e => { if (!e.target.closest || !e.target.closest('#tabs .tabitem')) closeAllDd(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAllDd(); });
   document.addEventListener('focusout', () => setTimeout(() => {
     if (S.pendingRefresh && !isTyping() && S.membership) { S.pendingRefresh = false; requestReload(50); }
   }, 0));

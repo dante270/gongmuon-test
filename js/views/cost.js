@@ -2,7 +2,7 @@
 //   본사: 등록·수정 / 대표: 보기만(대표 요약) / 소장: 담당 현장의 노무비·장비비·경비와 돌려받을 선지급 경비만
 //   계산식은 cost.js. 금액은 모두 공급가액(부가세 별도).
 import { S } from '../state.js';
-import { el, col, stat, table, td, today, dayDiff, dshort, won, num, unc, fg, mfull, mlabel, prevMonth, monthEnd, pad, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js';
+import { el, col, stat, table, td, today, dayDiff, dshort, won, num, vatOf, unc, fg, mfull, mlabel, prevMonth, monthEnd, pad, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js';
 import { isHQ, allSites, mySites, siteById, siteName, memberByUserId, man } from '../derive.js';
 import { live, rentAmt, rentalsOf, extraOf, siteCost, siteOutlook, plSig, PL_NOTE, CHG_DONE, KINDS, carryCut, payBase, payDue, livePays, paidRef, refundDone, itemKey, logsOf, safeAmt } from '../cost.js';
 import { loadCosts, applyFinance, updateFinance, createMaterial, setCostDue, recordPayment, insertRow, updateRow } from '../data.js';
@@ -151,9 +151,10 @@ function viewCostHq(tabs) {
   const months = []; for (let m = cm, i = 0; i < 6 || (m >= first && i < 60); i++, m = prevMonth(m)) months.push(m);
   const wrap = col();
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' }, el('h1', { text: '공무·정산' }), el('div', { class: 'sub' }, '노무비·장비비·경비·자재비·외주비를 현장별로 모아 얼마 들어갔고, 얼마 결제해야 하고, 얼마 남았는지 봅니다. 금액은 공급가액(부가세 별도).')),
+    el('div', { style: 'flex:1 1 300px' }, el('h1', { text: '현장 원가' }), el('div', { class: 'sub' }, '노무비·장비비·경비·자재비·외주비를 현장별로 모아 얼마 들어갔고, 얼마 결제해야 하고, 얼마 남았는지 봅니다. 금액은 공급가액(부가세 별도).')),
     el('label', { class: 'f', style: 'flex:0 1 260px' }, '현장', el('select', { id: 'cost-site', onchange: e => { st.site = e.target.value; render(); } }, el('option', { value: '', selected: !st.site }, '전체 현장'), sites.map(s => el('option', { value: s.id, selected: s.id === st.site }, s.name)))),
-    el('label', { class: 'f', style: 'flex:0 1 200px' }, '기간', el('select', { id: 'cost-p', onchange: e => { st.P = e.target.value; render(); } }, el('option', { value: '', selected: !P }, '누계 (착공~오늘)'), months.map(m => el('option', { value: m, selected: m === P }, mfull(m) + (m === cm ? ' (이번 달)' : '')))))), tabs);
+    el('label', { class: 'f', style: 'flex:0 1 200px' }, '기간', el('select', { id: 'cost-p', onchange: e => { st.P = e.target.value; render(); } }, el('option', { value: '', selected: !P }, '누계 (착공~오늘)'), months.map(m => el('option', { value: m, selected: m === P }, mfull(m) + (m === cm ? ' (이번 달)' : '')))))));
+  if (tabs) wrap.append(tabs);
   wrap.append(el('div', { class: 'stats', id: 'cost-stats' }, stat('투입 합계 · ' + (P ? mlabel(P) : '누계'), man(T.tot)), stat('결제 대기', man(payT)), stat('확인 대기 (미확정)', man(wait)),
     P ? null : stat('도급 (추가공사 포함)', man(O.rev)), P ? null : stat('잔여 (도급 − 투입)', man(O.left)), P ? null : stat('예상 남는 금액' + (O.rev ? ' (' + rateOf(O) + '%)' : ''), man(O.est))));
 
@@ -169,8 +170,8 @@ function viewCostHq(tabs) {
 
   // 2) 잔여 · 예상 (누계일 때만)
   if (!P) wrap.append(el('section', { class: 'card flat', id: 'cost-outlook' },
-    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '도급 대비 잔여 · 예상 남는 금액'), el('div', { class: 'sub' }, PL_NOTE)),
-    table(['현장', '도급 (추가공사 포함)', '투입 합계', '잔여', '외주 계약 잔액', '예상 남는 금액', '신호', '소장에게 보이기'], rows.map(({ sid, o }) => {
+    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '실제 계약 금액 대비 잔여 · 예상 손익'), el('div', { class: 'sub' }, PL_NOTE)),
+    table(['현장', '실제 계약 금액 (최초+변경)', '실제 투입 금액', '잔여', '외주 계약 잔액', '예상 손익', '신호', '소장에게 보이기'], rows.map(({ sid, o }) => {
       const box = el('input', { type: 'checkbox', checked: o.s.show_pl, style: 'width:20px;min-height:20px', 'aria-label': siteName(sid) + ' 소장에게 도급·예상 남는 금액 보이기', onchange: () => { const on = box.checked; go(box, async () => { const r = await updateFinance(sid, { show_pl: on }); if (!r.ok) box.checked = !on; return r; }, siteName(sid) + ' 소장 화면에 도급·예상 남는 금액을 ' + (on ? '보이게' : '숨기게') + ' 했습니다.'); } });
       return el('tr', null, td(el('div', null, b(siteName(sid)), o.chgAmt ? el('div', { class: 'ksub' }, '추가공사 합의 ' + man(o.chgAmt) + ' 포함') : null)), td(won(o.rev), 'n'), td(won(o.cost), 'n'), td(won(o.left), 'n'), td(won(o.outLeft), 'n'), td(el('span', { style: o.est < 0 ? 'color:var(--bad)' : null }, estText(o, won)), 'n'), td(sigEl(o)),
         td(el('label', { class: 'row', style: 'gap:6px;align-items:center;flex-wrap:nowrap' }, box, el('span', { class: 'ksub' }, o.s.show_pl ? '보임' : '숨김'))));
@@ -214,12 +215,12 @@ function matCard(sites, ids, P, pLabel) {
     el('div', { class: 'row' }, f1('현장', f.site), f1('거래일', f.date), f1('거래처', f.vendor), f1('품목', f.item, '2 1 220px'), f1('금액 (원)', f.amount)),
     el('div', { class: 'row', style: 'align-items:end' }, f1('결제 예정일 (비우면 다음 달 10일)', f.due), f1('비고', f.memo, '2 1 220px'), me ? null : el('label', { class: 'row', style: 'gap:6px;align-items:center;min-height:44px' }, f.paid, '이미 지급함'),
       btn(me ? '수정 저장' : '자재비 저장', 'pri', save, { id: 'mat-save' }), me ? btn('수정 취소', '', () => { st.mat = {}; st.matEdit = ''; render(); }) : null),
-    list.length ? table(['거래일', '현장', '거래처', '품목', '금액', '지급', ''], list.map(x => { const p = paidRef('mat', x.id), label = siteName(x.site_id) + ' · 자재비 ' + won(x.amount);
-      return el('tr', null, td(dshort(x.traded_on)), td(siteName(x.site_id)), td(x.vendor || '거래처 미입력'), td(x.item + (x.memo ? ' · ' + x.memo : '')), td(won(x.amount), 'n'), td(el('span', { class: 'pill ' + (p ? 'confirmed' : 'entered') }, p ? '지급 ' + dshort(p.paid_on) : '미지급')),
+    list.length ? table(['거래일', '현장', '거래처', '품목', '공급가', 'VAT', '합계', '지급', ''], list.map(x => { const p = paidRef('mat', x.id), label = siteName(x.site_id) + ' · 자재비 ' + won(x.amount);
+      return el('tr', null, td(dshort(x.traded_on)), td(siteName(x.site_id)), td(x.vendor || '거래처 미입력'), td(x.item + (x.memo ? ' · ' + x.memo : '')), td(won(x.amount), 'n'), td(num(vatOf(x.amount)), 'n'), td(won(x.amount + vatOf(x.amount)), 'n'), td(el('span', { class: 'pill ' + (p ? 'confirmed' : 'entered') }, p ? '지급 ' + dshort(p.paid_on) : '미지급')),
         td(p ? btn('지급 취소', 'sm bad', e => undoPay(e, p.id, label)) : el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
           btn('지급 완료', 'sm dark', e => { if (window.confirm(label + '을 지급 완료로 기록할까요? 실제 이체는 되지 않습니다.')) go(e, () => recordPayment({ site: x.site_id, kind: 'mat', ref: x.id, amount: Number(x.amount) }), '지급 완료로 기록했습니다.'); }),
           btn('수정', 'sm', () => startEdit('mat', st, 'matEdit', 'mat', x.id, { site: x.site_id, date: x.traded_on, vendor: x.vendor || '', item: x.item, amount: num(x.amount), due: x.due_date || '', memo: x.memo || '' })),
-          btn('삭제', 'sm bad', e => { if (window.confirm(label + ' 내역을 지울까요? 아래 [지운 항목]에서 되살릴 수 있습니다.')) go(e, () => updateRow('materials', x.id, { deleted_at: now() }), '자재비 내역을 지웠습니다.'); })))); }), null, [4])
+          btn('삭제', 'sm bad', e => { if (window.confirm(label + ' 내역을 지울까요? 아래 [지운 항목]에서 되살릴 수 있습니다.')) go(e, () => updateRow('materials', x.id, { deleted_at: now() }), '자재비 내역을 지웠습니다.'); })))); }), null, [4, 5, 6])
       : el('div', { class: 'empty' }, '이 기간에 등록된 자재비가 없습니다.'));
 }
 
@@ -233,7 +234,7 @@ function rentHints(ids) {
   }
   return [...M.values()];
 }
-function rentCard(sites, ids) {
+export function rentCard(sites, ids) {
   const st = S.cost, t = today(), me = st.rentEdit && S.data.rentals.find(x => x.id === st.rentEdit && live(x)); if (!me && st.rentEdit) { st.rentEdit = ''; st.rent = {}; }
   const F = st.rent, eqs = sortBy(S.data.equipment.filter(q => q.active !== false), q => (q.monthly ? '0' : '1') + (q.vendor || '')), hints = me ? [] : rentHints(ids);
   const rate = bind(F, 'rate', moneyInput({ id: 'rent-rate', placeholder: '예: 2,800,000' }));
@@ -312,7 +313,8 @@ function goneCard(ids) {
 
 function viewCostMgr(tabs) {
   const cm = today().slice(0, 7), wrap = col();
-  wrap.append(el('div', null, el('h1', { text: '공무·정산' }), el('div', { class: 'sub' }, '담당 현장에 들어간 노무비·장비비·경비를 봅니다.')), tabs);
+  wrap.append(el('div', null, el('h1', { text: '현장 원가' }), el('div', { class: 'sub' }, '담당 현장에 들어간 노무비·장비비·경비를 봅니다.')));
+  if (tabs) wrap.append(tabs);
   wrap.append(el('div', { class: 'note ok' }, '작업일보와 안전관리비에 적은 금액입니다 (보기 전용). 자재비와 지급 처리는 본사가 관리하고, 외주 금액은 [협력업체 금액]에서 봅니다. 금액은 공급가액(부가세 별도).'));
   for (const s of mySites()) {
     const a = siteCost(s.id, ''), m = siteCost(s.id, cm), o = siteOutlook(s.id), cash = cashOf(s.id), D = ['lab', 'eq', 'ex'];
@@ -337,8 +339,8 @@ export function ceoCostCard() {
   const T = { pay: sum(R, r => r.pay) }; for (const k of ['cost', 'rev', 'left', 'est']) T[k] = sum(R, r => r.o[k]);
   const soon = sum(pays.filter(p => p.due && dayDiff(t, p.due) <= 31), p => p.amt);
   return el('section', { class: 'card flat', id: 'ceo-cost' },
-    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '현장별 투입 · 결제 · 손익'), el('div', { class: 'ksub' }, '결제 대기 ' + man(T.pay) + (soon ? ' (한 달 안 기한 ' + man(soon) + ')' : '') + ' · 공급가액 · 보기 전용. 현장을 누르면 세부 내역을 볼 수 있습니다.')),
-    R.length ? table(['현장', '투입 합계', '결제 대기', '도급 (추가공사 포함)', '잔여', '예상 남는 금액', '신호', ''], R.map(({ s, o, pay }) => el('tr', { class: 'click', 'data-site-id': s.id, onclick: () => openSiteCost(s.id) },
+    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '현장별 실제 투입 · 결제 · 손익'), el('div', { class: 'ksub' }, '결제 대기 ' + man(T.pay) + (soon ? ' (한 달 안 기한 ' + man(soon) + ')' : '') + ' · 공급가액 · 보기 전용. 현장을 누르면 세부 내역을 볼 수 있습니다.')),
+    R.length ? table(['현장', '실제 투입 금액', '결제 대기', '실제 계약 금액 (최초+변경)', '잔여', '예상 손익', '신호', ''], R.map(({ s, o, pay }) => el('tr', { class: 'click', 'data-site-id': s.id, onclick: () => openSiteCost(s.id) },
       td(el('div', null, b(s.name), el('div', { class: 'ksub' }, KINDS.map((k, i) => ['노무', '장비', '경비', '자재', '외주'][i] + ' ' + man(o.c[k])).join(' · ')))), td(b(man(o.cost)), 'n'), td(man(pay), 'n'), td(man(o.rev), 'n'), td(man(o.left), 'n'), td(el('span', { style: o.est < 0 ? 'color:var(--bad)' : null }, estText(o, man)), 'n'), td(sigEl(o)), td(el('button', { type: 'button', class: 'btn sm', 'aria-label': s.name + ' 원가 세부 보기' }, '보기')))),
       R.length > 1 ? el('tr', null, td(b('합계')), td(b(man(T.cost)), 'n'), td(b(man(T.pay)), 'n'), td(b(man(T.rev)), 'n'), td(b(man(T.left)), 'n'), td(b(man(T.est) + (T.rev ? ' (' + rateOf(T) + '%)' : '')), 'n'), td(''), td('')) : null, [1, 2, 3, 4, 5]) : el('div', { class: 'empty' }, '등록된 현장이 없습니다.'),
     el('div', { class: 'ksub', style: 'padding:8px 16px 12px' }, PL_NOTE));

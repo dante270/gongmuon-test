@@ -37,13 +37,7 @@
         <button type="button" class="btn sm hdr-btn" id="btn-logout">로그아웃</button>
       </div>
     </div>
-    <nav class="tabs" role="tablist" aria-label="메뉴">
-      <button type="button" role="tab" data-tab="daily" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z M9 12h6 M9 16h6"/></svg><span class="tl">일보</span><span class="ts">일보</span></button>
-      <button type="button" role="tab" data-tab="receipt" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/></svg><span class="tl">영수증</span><span class="ts">영수증</span></button>
-      <button type="button" role="tab" data-tab="bill" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11 M12 20V5 M19 20v-7"/></svg><span class="tl">기성</span><span class="ts">기성</span></button>
-      <button type="button" role="tab" data-tab="docs" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v11H3z"/></svg><span class="tl">서류</span><span class="ts">서류</span></button>
-      <button type="button" role="tab" data-tab="check" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span class="tl">확인</span><span class="ts">확인</span><span class="badge" id="pendBadge" hidden>0</span></button>
-    </nav>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="메뉴"></nav>
   </header>
   <main>
     <div id="conn" class="note warn" role="status" hidden></div>

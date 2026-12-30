@@ -1,4 +1,5 @@
-// 기성 탭 (v2.1) — 실행예산 대비표 + 이번 달 기성청구서·세금계산서 초안 (도급금액·실행예산은 본사·대표만)
+// 기성·외주·추가공사 탭 중 실행예산 대비표 — 도급 실계약 금액 대비 실제 투입·실행예산·예상 이익 (도급금액·실행예산은 본사·대표만)
+//   v4.6: 원도급 기성청구서·세금계산서 초안은 넣지 않는다 (원도급 기성·수금·청구서 제외).
 import { S } from '../state.js';
 import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js';
 import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
@@ -16,7 +17,7 @@ export function viewBill() {
   const wrap = col();
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' }, el('h1', { text: '기성' }),
+    el('div', { style: 'flex:1 1 300px' }, el('h1', { text: '실행예산 대비표' }),
       el('div', { class: 'sub' }, '도급금액·실행예산·공정률만 확인하면 집행률과 예상원가가 자동으로 나오고, 이번 달 발주처에 낼 기성청구서·세금계산서 초안이 바로 만들어집니다.')),
     el('label', { class: 'f', style: 'flex:0 1 320px' }, '현장',
       el('select', { id: 'bl-site', onchange: e => { S.bill.site = e.target.value; S.bill.draft = false; S.bill.bud = {}; S.bill.prg = null; S.bill.prev = null; render(); } },
@@ -117,22 +118,9 @@ export function viewBill() {
       ? el('div', { class: 'note bad', id: 'bl-over-note', style: 'margin-top:10px' }, '이 속도면 준공 때 실행예산을 ', el('b', null, won(sum.diff) + '원'), ' 넘습니다 — 단가를 다시 보세요.')
       : el('div', { class: 'note ok', id: 'bl-over-note', style: 'margin-top:10px' }, '예상 최종원가가 실행예산 이내입니다 (' + won(sum.diff) + '원).')));
   wrap.append(el('div', { class: 'row', style: 'gap:8px' },
-    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.gongmu.tab = 'out'; setTab('gongmu'); } }, '협력업체(외주) 계약·기성 관리'),
-    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.gongmu.tab = 'cost'; setTab('gongmu'); } }, '현장 원가 상세'),
-    el('span', { class: 'ksub' }, '하위 화면으로 이동합니다.')));
-
-  /* ---------- 이번 달 기성청구 ---------- */
-  const draftBtn = el('button', { type: 'button', class: 'btn pri', id: 'btn-draft', onclick: () => openDraftModal() }, '기성청구서 · 세금계산서 초안 생성');
-  wrap.append(el('section', { class: 'card', id: 'bl-claim' },
-    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '이번 달 기성청구 (돈 받는 일)'), el('span', { class: 'chip or' }, '금회 기성률 자동 계산')),
-    el('div', { class: 'stats', id: 'fin-bill', style: 'margin-top:8px' },
-      stat('전회까지 기성금액 (' + fg(prevP) + '%)', won(prevAmt)),
-      stat('금회 기성률', fg(curRate) + '%p'),
-      stat('금회 기성금액', won(curAmt)),
-      stat('이번 달 청구액 (부가세 포함)', won(claim))),
-    el('div', { class: 'sub', style: 'margin-top:8px' }, '공급가액 ' + won(curAmt) + ' · 부가세(10%) ' + won(vat) + ' · 청구액 ' + won(claim) + ' · 기성 누계(' + fg(progress) + '%) ' + won(cum)),
-    el('div', { class: 'row', style: 'margin-top:12px;align-items:center' }, draftBtn,
-      el('span', { class: 'ksub' }, '초안은 대표 확인 후 세금계산서 발행·청구에 쓰세요. 선급금·하자보수보증금 공제는 현장 조건에 따라 추가됩니다.'))));
+    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; render(); } }, '외주(협력업체) · 도급 · 지급 처리'),
+    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'cost'; render(); } }, '현장 원가 상세 · 추가공사'),
+    el('span', { class: 'ksub' }, '하위 시트로 이동합니다. 원도급 기성·수금·청구서는 다루지 않습니다.')));
 
   /* ---------- 실행예산 단가표 (영수증 단가 초과 경고 기준) ---------- */
   const bItems = S.data.budgetItems.filter(b => b.site_id === sid);
@@ -155,36 +143,6 @@ export function viewBill() {
     bItems.length ? table(['품목', '규격', '단위', '실행예산 단가 (원)', ''], bItems.map(b => el('tr', null, td(b.name), td(b.spec || '—'), td(b.unit || '—'), td(num(b.unit_price), 'n'),
       td(el('button', { type: 'button', class: 'btn sm bad', onclick: async ev => { ev.target.disabled = true; const r = await deleteBudgetItem(b); if (!r.ok) flash(r.message, 'bad'); await reloadNow(); } }, '삭제')))), null, [3]) : el('div', { class: 'empty' }, '등록된 단가표 품목이 없습니다.'),
     el('div', { class: 'row', style: 'margin-top:8px' }, el('label', { class: 'f' }, '품목', itName), el('label', { class: 'f' }, '규격', itSpec), el('label', { class: 'f' }, '단위', itUnit), el('label', { class: 'f' }, '단가 (원)', itPrice), addItem)));
-
-  function openDraftModal() {
-    const todayS = today();
-    const d = dlabel(todayS);
-    const billDoc = el('div', { class: 'doc', id: 'doc-bill' },
-      el('h3', null, '기 성 청 구 서'), el('div', { class: 'dsub' }, '작성일 ' + todayS + ' · 초안'),
-      el('table', null, el('tr', null, el('th', null, '공사명'), el('td', null, site.name), el('th', null, '발주처'), el('td', null, site.owner || '—')),
-        el('tr', null, el('th', null, '수급인'), el('td', null, S.company.name), el('th', null, '계약금액'), el('td', { class: 'n' }, won(contract)))),
-      el('table', { style: 'margin-top:8px' }, el('thead', null, el('tr', null, el('th', null, '구분'), el('th', { class: 'n' }, '금액 (원)'))),
-        el('tbody', null,
-          el('tr', null, el('td', null, '도급금액'), el('td', { class: 'n' }, won(contract))),
-          el('tr', null, el('td', null, '전회까지 기성금액 (' + fg(prevP) + '%)'), el('td', { class: 'n' }, won(prevAmt))),
-          el('tr', null, el('td', null, '이번 기성률 (' + fg(curRate) + '%)'), el('td', { class: 'n' }, fg(curRate) + '%')),
-          el('tr', null, el('td', null, '이번 기성금액'), el('td', { class: 'n' }, won(curAmt))),
-          el('tr', null, el('td', null, '부가가치세 (10%)'), el('td', { class: 'n' }, won(vat))),
-          el('tr', { style: 'font-weight:800' }, el('td', null, '이번 달 청구액'), el('td', { class: 'n' }, won(claim))),
-          el('tr', null, el('td', null, '기성 누계 (' + fg(progress) + '%)'), el('td', { class: 'n' }, won(cum))))),
-      el('p', null, '위 금액을 기성금으로 청구합니다. ' + todayS + ' · 청구인 ' + S.company.name + ' (인)'));
-    const taxDoc = el('div', { class: 'doc', id: 'doc-tax' },
-      el('h3', null, '세금계산서 발행 내역'), el('div', { class: 'dsub' }, '작성일자 ' + todayS + ' · 초안'),
-      el('table', null, el('tr', null, el('th', null, '공급자'), el('td', null, S.company.name), el('th', null, '공급받는자'), el('td', null, site.owner || '—')),
-        el('tr', null, el('th', null, '품목'), el('td', { colspan: '3' }, '공사 기성금 (' + todayS.slice(0, 4) + '년 ' + Number(todayS.slice(5, 7)) + '월분)')),
-        el('tr', null, el('th', null, '공급가액'), el('td', { class: 'n' }, won(curAmt)), el('th', null, '세액'), el('td', { class: 'n' }, won(vat))),
-        el('tr', { style: 'font-weight:800' }, el('th', null, '합계금액'), el('td', { class: 'n', colspan: '3' }, won(claim))),
-        el('tr', null, el('th', null, '비고'), el('td', { colspan: '3' }, '기성청구서 초안 · 공정률 ' + fg(progress) + '%'))),
-      el('p', null, '초안입니다 — 대표 확인 후 세금계산서 발행과 청구를 진행하세요.'));
-    openModal('기성청구서 · 세금계산서 초안', el('div', { class: 'col', style: 'gap:12px' }, billDoc, taxDoc),
-      [el('button', { type: 'button', class: 'btn pri', id: 'btn-print-draft', onclick: () => window.print() }, '인쇄 / PDF 미리보기'),
-       el('span', { class: 'ksub', style: 'align-self:center' }, d + ' 기준 · 브라우저 인쇄 화면으로 A4 출력 미리보기가 열립니다')]);
-  }
 
   return wrap;
 }

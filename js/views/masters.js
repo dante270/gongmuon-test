@@ -2,9 +2,9 @@
 import { S } from '../state.js';
 import { sb, errorText } from '../client.js';
 import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js';
-import { isHQ, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf } from '../derive.js';
-import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL } from '../config.js';
-import { createWorker, createEquipment } from '../data.js';
+import { isHQ, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js';
+import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js';
+import { createWorker, createEquipment, updateRow } from '../data.js';
 import { venIn } from './subcon.js';
 import { render, reloadNow } from '../shell.js';
 
@@ -89,7 +89,44 @@ function memberSwitch(m) {
 
 /* ===================== 현장 · 소장 (본사) ===================== */
 
-function viewSites() {
+// v4.6 — 현장 정책 스위치: 발주 구분(관급/민간) · 안전관리비 정산 관리(적용/미적용) · 현장 상태(진행 중/준공 완료 + 준공일)
+function policyBox(s) {
+  const pp = sitePeriod(s);
+  const kind = siteKind(s), managed = safetyManaged(s), done = siteDone(s) || s.status === '준공';
+  const patch = async (p, msg) => {
+    const r = await updateRow('sites', s.id, p);
+    if (!r.ok) { flash(r.message, 'bad'); return; }
+    flash(msg);
+    await reloadNow();
+  };
+  const seg = (items, cur, onPick, label) => el('div', { class: 'tgseg', role: 'group', 'aria-label': label },
+    items.map(([v, t]) => el('button', { type: 'button', 'data-pol': v, 'aria-pressed': String(String(cur) === String(v)), onclick: () => onPick(v) }, t)));
+  const doneDateInp = el('input', { type: 'date', class: 'minp', id: 'site-done-' + s.id, value: siteDoneDate(s) || '', 'aria-label': s.name + ' 준공일 (실준공·사용승인일)',
+    onchange: e => patch({ done_date: e.target.value || null }, s.name + ' 준공일을 ' + (e.target.value || '비움') + '(으)로 저장했습니다.') });
+  return el('div', { class: 'policybox', 'data-policy-site': s.id },
+    el('div', { class: 'polrow' },
+      el('span', { class: 'mlbl' }, '공사기간'),
+      el('span', { class: 'sitedates' }, el('span', { class: 'sd-lbl' }, '착공'), el('b', null, s.start_date ? dshort(s.start_date) : '미입력'), ' ~ ', el('span', { class: 'sd-lbl' }, '준공'), el('b', null, s.end_date ? dshort(s.end_date) : '미입력')),
+      el('span', { class: 'ddchip ' + pp.cls, id: 'site-dd-' + s.id }, pp.badge), pp.has || pp.done ? el('span', { class: 'elapb' }, pp.elapTxt) : null),
+    el('div', { class: 'polrow' },
+      el('span', { class: 'mlbl' }, '발주 구분'),
+      seg(ORDER_KINDS.map(k => [k, k]), kind, k => patch({ order_kind: k, safety_manage: k === '관급' }, s.name + ' 발주 구분을 ' + k + '(으)로 바꿨습니다. ' + (k === '관급' ? '안전관리비 정산 관리 기본 적용' : '안전관리비 정산 관리 기본 미적용')), s.name + ' 발주 구분'),
+      el('span', { class: 'ksub' }, '관급 → 안전관리비 정산 관리 적용 기본 · 민간 → 미적용 기본 (아래에서 필요하면 따로 켜고 끔 수 있음)')),
+    el('div', { class: 'polrow' },
+      el('span', { class: 'mlbl' }, '안전관리비 정산 관리'),
+      seg([['1', '적용'], ['0', '미적용']], managed ? '1' : '0', v => patch({ safety_manage: v === '1' }, s.name + ' 안전관리비 정산 관리를 ' + (v === '1' ? '적용' : '미적용') + '(으)로 바꿨습니다.'), s.name + ' 안전관리비 정산 관리'),
+      el('span', { class: 'ksub' }, '미적용 현장은 안전관리비 누락 경고를 띄우지 않고 기존 자료만 보존합니다')),
+    el('div', { class: 'polrow' },
+      el('span', { class: 'mlbl' }, '현장 상태'),
+      seg([['진행 중', '진행 중'], ['준공 완료', '준공 완료']], done ? '준공 완료' : '진행 중', v => patch(v === '준공 완료'
+        ? { site_phase: '준공 완료', done_date: s.done_date || today(), status: '준공' }
+        : { site_phase: '진행 중', done_date: null, status: s.status === '준공' ? '진행' : s.status },
+        s.name + ' 현장 상태를 ' + v + '(으)로 바꿨습니다.'), s.name + ' 현장 상태'),
+      done ? el('label', { class: 'ksub', style: 'display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:800;flex:none' }, '준공일', doneDateInp) : null,
+      el('span', { class: 'ksub' }, '준공 완료로 바꾸면 빨간 지연 경고가 사라지고 네이비 「준공 완료 (YYYY-MM-DD)」 배지 · 열람·정산 모드로 바뀝니다')));
+}
+
+export function viewSites() {
   const box = col();
   const sites = allSites();
   const max = Number(S.company.max_sites) || 0;
@@ -105,6 +142,7 @@ function viewSites() {
     amount: moneyInput({ id: 'site-amount', placeholder: '도급금액 (원)' }),
     start_date: el('input', { id: 'site-start', type: 'date' }),
     end_date: el('input', { id: 'site-end', type: 'date' }),
+    order_kind: el('select', { id: 'site-order-kind' }, ORDER_KINDS.map(v => el('option', { value: v, selected: v === '민간' }, v + (v === '관급' ? ' (안전관리비 정산 관리 적용)' : ' (미적용)')))),
     status: el('select', { id: 'site-status' }, SITE_STATUS.map(v => el('option', { value: v, selected: v === '진행' }, v))),
     safety_budget: moneyInput({ id: 'site-safety', placeholder: '안전관리비 계상액 (원)' }),
   };
@@ -126,6 +164,10 @@ function viewSites() {
       status: f.status.value,
       safety_budget: Math.max(0, Math.round(unc(f.safety_budget.value))),
       wbs: wv.wbs,
+      order_kind: f.order_kind.value,
+      safety_manage: f.order_kind.value === '관급',
+      site_phase: f.status.value === '준공' ? '준공 완료' : '진행 중',
+      done_date: f.status.value === '준공' ? (f.end_date.value || today()) : null,
     }).select('id');
     // 도급금액은 본사·대표만 보는 표에 따로 저장한다. 실패하면 방금 만든 빈 현장을 되돌린다.
     let finError = null;
@@ -151,6 +193,7 @@ function viewSites() {
       el('label', { class: 'f', style: 'flex:2 1 240px' }, '현장 소재지', f.addr), el('label', { class: 'f' }, '도급금액 (원)', f.amount)),
     el('div', { class: 'row' },
       el('label', { class: 'f' }, '착공일', f.start_date), el('label', { class: 'f' }, '준공예정일', f.end_date),
+      el('label', { class: 'f' }, '발주 구분', f.order_kind),
       el('label', { class: 'f' }, '안전관리비 계상액 (원)', f.safety_budget)),
     el('div', { class: 'f' }, el('div', { style: 'font-size:var(--fs-sm);font-weight:700;color:var(--sub)' }, '공종·비중 (공정률 계산용, 합계 100%)'),
       el('div', { class: 'sub', style: 'margin:2px 0 6px' }, '내역서 금액 비율로 정하세요. 소장이 주 1회 공종별 진척(%)을 체크하면 비중을 곱해 전체 공정률이 자동 계산됩니다. 등록 후 [공종·비중 설정]으로 고칠 수 있습니다.'), wbEd.node),
@@ -191,7 +234,8 @@ function viewSites() {
       el('div', { class: 'sub', style: 'margin-top:4px' },
         ['건축주 ' + (s.owner || '—'), s.addr || '주소 미입력',
           '착공 ' + (s.start_date ? dshort(s.start_date) : '—'), '준공예정 ' + (s.end_date ? dshort(s.end_date) : '—'),
-          '안전관리비 계상 ' + won(s.safety_budget)].join(' · ')),
+          '안전관리비 계상 ' + won(s.safety_budget), '도급 ' + won(s.amount)].join(' · ')),
+      policyBox(s),
       el('div', { class: 'sub', style: 'margin-top:2px' }, '공종·비중: ' + wbsOf(s).map(x => x.n + ' ' + x.w + '%').join(' · ') + (Array.isArray(s.wbs) && s.wbs.length ? '' : ' (기본 틀)')),
       el('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
         el('span', { class: 'sub', style: 'font-weight:700' }, '배정 소장:'),
@@ -245,7 +289,7 @@ function viewSites() {
 
 /* ===================== 근로자 ===================== */
 
-function viewWorkers() {
+export function viewWorkers() {
   const box = col();
   const sites = mySites();
   const siteOpt = isHQ()
@@ -321,7 +365,7 @@ function viewWorkers() {
 
 /* ===================== 장비 ===================== */
 
-function viewEquipment() {
+export function viewEquipment() {
   const box = col();
   const sites = mySites();
   const siteOpt = isHQ()

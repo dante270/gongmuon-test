@@ -3,7 +3,7 @@
 import { S } from '../state.js';
 import { getSignedUrl, serveWageConfirm } from '../data.js';
 import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, flash, openModal, closeModal } from '../util.js';
-import { isHQ, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount } from '../derive.js';
+import { isHQ, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js';
 import { minWageFor } from '../config.js';
 import { render, reloadNow, setTab } from '../shell.js';
 
@@ -67,7 +67,7 @@ export function viewDocs() {
       el('span', { class: 'ksub' }, Number(month.slice(5)) + '월분 · 1일 소정근로 8시간 · 일급·주휴(§55)·연차(§60)·가산(§56)·직종별 단가표 연동 단서 포함 · 최저임금 ' + num(minW.hourly) + '원/시')),
     el('div', { class: 'row' },
       el('button', { type: 'button', class: 'btn sm', id: 'btn-contract-preview', onclick: () => openContractPreview() }, '표준 계약서 미리보기'),
-      el('button', { type: 'button', class: 'btn sm pri', id: 'btn-contract-manage', onclick: () => { S.labor.site = sid; S.labor.month = month; setTab('labor'); } }, '근로계약서 작성·서명 관리')));
+      el('button', { type: 'button', class: 'btn sm pri', id: 'btn-contract-manage', onclick: () => { S.labor.site = sid; S.labor.month = month; setTab('docs', 'labor'); } }, '근로계약서 작성·서명 관리')));
   aCard.append(contractRow);
 
   if (overrides.length) {
@@ -123,7 +123,10 @@ export function viewDocs() {
 
   /* ================= C. 현장 사진대지 (자동) ================= */
   const photos = S.data.sitePhotos.filter(p => p.site_id === sid).slice().sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)));
-  const safetyItems = S.data.safetyItems.filter(x => x.site_id === sid);
+  // 안전관리비 정산 관리 「미적용」 현장은 누락 경고·증빙 묶음을 띄우지 않는다 (기존 자료는 보존)
+  const safetyAll = S.data.safetyItems.filter(x => x.site_id === sid);
+  const safetyOn = safetyManaged(site);
+  const safetyItems = safetyOn ? safetyAll : [];
   const tiles = [];
   for (const p of photos.slice(0, 12)) {
     const lg = S.data.dailyLogs.find(l => l.id === p.log_id);
@@ -161,10 +164,10 @@ export function viewDocs() {
     return files;
   })();
   const groups = [
-    { no: 'Ⅰ', name: '안전관리비 증빙', detail: '개인보호구 5종 · 시설·기타 4종', pages: Math.max(1, docCounts + 1), warn: missingSafety.length, ok: missingSafety.length ? missingSafety.length + '건 누락' : '증빙 ' + docCounts + '건 완비', sub: '안전관리비 사용 ' + safetyItems.length + '건 · ' + won(safeUsedAmount(sid)), act: () => { S.gongmu.tab = 'safe'; S.gongmu.site = sid; setTab('gongmu'); }, actLabel: '안전관리비 관리' },
-    { no: 'Ⅱ', name: '출역 · 노무비', detail: '출역부 · 노무비 집계·임금대장 · 일용근로자 근로내용확인신고 표', pages: Math.max(1, logs.length) + 2, ok: '출역 ' + logs.length + '일 · ' + fg(lwAll.reduce((s, w) => s + (Number(w.work_qty) || 0), 0)) + '공수', sub: '확정 ' + logs.filter(l => l.status === 'confirmed').length + ' / ' + logs.length + '일', act: () => { S.labor.site = sid; S.labor.month = month; setTab('labor'); }, actLabel: '노무비·장비 집계' },
-    { no: 'Ⅲ', name: '법정서류', detail: '착공계 · 기성계 · 준공계(양식) · 설계변경 내역서 · 일용근로소득 지급명세서', pages: 5, ok: '5종 준비', sub: '기성계는 기성 탭 초안 연동', act: () => setTab('report'), actLabel: '신고 자료' },
-    { no: 'Ⅳ', name: '대관 · 발주처 제출', detail: '안전관리비 사용내역서 · 집행내역(관급) 요약', pages: 1, ok: '1종 준비', sub: '안전관리비 계상액 ' + won(Number(site.safety_budget) || 0), act: () => { S.gongmu.tab = 'safe'; S.gongmu.site = sid; setTab('gongmu'); }, actLabel: '안전관리비 관리' },
+    { no: 'Ⅰ', name: '안전관리비 증빙', detail: '개인보호구 5종 · 시설·기타 4종', pages: Math.max(1, docCounts + 1), warn: missingSafety.length, ok: safetyOn ? (missingSafety.length ? missingSafety.length + '건 누락' : '증빙 ' + docCounts + '건 완비') : '미적용 (정산 관리 없음)', sub: safetyOn ? ('안전관리비 사용 ' + safetyItems.length + '건 · ' + won(safeUsedAmount(sid))) : '안전관리비 정산 관리 미적용 현장', act: () => { S.gongmu.site = sid; setTab('safety'); }, actLabel: '안전관리비 관리' },
+    { no: 'Ⅱ', name: '출역 · 노무비', detail: '출역부 · 노무비 집계·임금대장 · 일용근로자 근로내용확인신고 표', pages: Math.max(1, logs.length) + 2, ok: '출역 ' + logs.length + '일 · ' + fg(lwAll.reduce((s, w) => s + (Number(w.work_qty) || 0), 0)) + '공수', sub: '확정 ' + logs.filter(l => l.status === 'confirmed').length + ' / ' + logs.length + '일', act: () => { S.labor.site = sid; S.labor.month = month; setTab('docs', 'labor'); }, actLabel: '노무비·장비 집계' },
+    { no: 'Ⅲ', name: '법정서류', detail: '착공계 · 기성계 · 준공계(양식) · 설계변경 내역서 · 일용근로소득 지급명세서', pages: 5, ok: '5종 준비', sub: '기성계는 기성 탭 초안 연동', act: () => setTab('docs', 'report'), actLabel: '신고 자료' },
+    { no: 'Ⅳ', name: '대관 · 발주처 제출', detail: '안전관리비 사용내역서 · 집행내역(관급) 요약', pages: 1, ok: safetyOn ? '1종 준비' : '해당 없음', sub: '안전관리비 계상액 ' + won(Number(site.safety_budget) || 0), act: () => { S.gongmu.site = sid; setTab('safety'); }, actLabel: '안전관리비 관리' },
   ];
   const totalPages = groups.reduce((s, g) => s + g.pages, 0) + 2;
   const missingN = missingSafety.length;

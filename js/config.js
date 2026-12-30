@@ -31,6 +31,14 @@ export const safeDocsFor = cat => (cat === '개인보호구' ? SAFE_DOCS_PPE : S
 export const WORKER_PAY_TYPES = ['직영', '사무소', '업체'];
 export const SITE_STATUS = ['준비', '진행', '휴면', '준공'];
 
+/* ===== v4.6 1차 이식 — 현장 정책 스위치 · 공무 5분류 ===== */
+export const ORDER_KINDS = ['관급', '민간'];
+export const SITE_PHASES = ['진행 중', '준공 완료'];
+// 공무 대체 플랫폼 본질 — 현장·본사는 5가지 공무 분류만 사용한다 (경리 회계 계정과목 선택 UI 없음)
+export const WORK_CATS = [['labor', '노무'], ['mat', '자재'], ['equip', '장비'], ['sub', '외주'], ['exp', '현장경비']];
+// 경리 전달용 내보내기 머리글 — 단테 경리부가 회계 계정만 붙이기 편한 기본 양식
+export const LEDGER_HEAD = ['날짜', '현장', '공무분류', '거래처/성명', '품목/내용', '공급가', 'VAT', '합계', '증빙구분', '지급상태', '미지급금', '비고'];
+
 // 공정률 1단계 — 공종·비중 기본 틀(건축 신축). 본사가 현장별로 고칠 수 있고 합계는 100%여야 합니다.
 export const WBS_TPL = [['가설·토공', 5], ['기초', 10], ['골조', 35], ['마감', 30], ['설비·전기', 15], ['외부·부대', 5]];
 

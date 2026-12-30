@@ -3,7 +3,7 @@
 import { S } from '../state.js';
 import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus } from '../data.js';
 import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js';
-import { isHQ, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount } from '../derive.js';
+import { isHQ, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js';
 import { LOG_STATUS, RECEIPT_STATUS } from '../config.js';
 import { signedFile } from './media.js';
 import { render, goInput, reloadNow, setTab } from '../shell.js';
@@ -37,7 +37,7 @@ export function viewCheck() {
 
   if (isHQ()) {
     /* ---------- 대표 요약 · 손실 방어 지표 (실제 데이터) ---------- */
-    const missingItems = S.data.safetyItems.filter(x => vis.has(x.site_id) && safeMissing(x).length);
+    const missingItems = S.data.safetyItems.filter(x => vis.has(x.site_id) && safeMissing(x).length && safetyManaged(siteById(x.site_id)));
     const cutRisk = missingItems.reduce((s, x) => s + (Number(x.amount) || 0), 0);
     const overDocs = docsAll.filter(d => d.status !== 'rejected' && Number(d.over_count) > 0);
     const overAmt = overDocs.reduce((s, d) => s + (Number(d.over_amount) || 0), 0);
@@ -86,11 +86,11 @@ export function viewCheck() {
     wrap.append(el('section', { class: 'card', id: 'ck-links' },
       el('h2', null, '관리 화면'),
       el('div', { class: 'row', style: 'gap:8px;align-items:center' },
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('masters') }, '명부·현장 관리'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => { S.gongmu.tab = 'safe'; setTab('gongmu'); } }, '공무·정산 (안전관리비·외주·원가)'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('labor') }, '노무비·장비 집계'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('report') }, '신고 자료'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('ceo') }, '대표 요약 전체 보기'))));
+        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('contracts') }, '계약 (현장·노무·장비·외주)'),
+        el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; setTab('bill'); } }, '기성·외주·추가공사 (지급 처리)'),
+        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('safety') }, '안전관리비'),
+        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('docs', 'ledger') }, '경리 내보내기'),
+        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('ceo') }, '대표 경영 현황 미리보기'))));
   } else {
     /* ---------- 소장: 내 작성 현황 ---------- */
     if (returned.length) {
@@ -119,9 +119,9 @@ export function viewCheck() {
     }
     wrap.append(el('section', { class: 'card' },
       el('div', { class: 'row', style: 'gap:8px' },
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('masters') }, '명부·현장 관리'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => { S.gongmu.tab = 'safe'; setTab('gongmu'); } }, '안전관리비·외주·원가'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('labor') }, '노무비·장비 집계'))));
+        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('bill') }, '기성·외주·추가공사'),
+        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('safety') }, '안전관리비'),
+        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('receipt') }, '경비·영수증'))));
   }
   return wrap;
 }

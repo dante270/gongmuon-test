@@ -1,49 +1,70 @@
-// 공무·정산 탭 — 협력업체(외주)는 subcon.js, 현장 원가는 cost.js, 여기는 안전관리비 사용 내역 + 증빙(개인보호구 5종 / 시설·기타 4종) Storage 업로드·Signed URL 미리보기
+// 안전관리비 탭 (v4.6) — 관급·적용 현장의 안전관리비 집행과 증빙(개인보호구 5종 / 시설·기타 4종) Storage 업로드·Signed URL 미리보기
+//   · 현장 정책 스위치 「안전관리비 정산 관리」가 미적용이면 누락 경고를 띄우지 않고 [정산 관리 켜기] 버튼만 제공한다 (기존 데이터 보존).
+//   · v2.1 의 협력업체(외주)·현장 원가는 [기성·외주·추가공사] 탭으로 옮겼다.
 import { S } from '../state.js';
-import { sb } from '../client.js';
-import { errorText } from '../client.js';
-import { insertSafetyItem, setSafetyStatus, deleteSafetyItem } from '../data.js';
-import { el, col, stat, dlabel, today, won, num, unc, moneyInput, flash } from '../util.js';
-import { isHQ, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount } from '../derive.js';
+import { sb, errorText } from '../client.js';
+import { insertSafetyItem, setSafetyStatus, deleteSafetyItem, updateRow } from '../data.js';
+import { el, col, stat, dlabel, today, won, num, vatOf, unc, moneyInput, flash } from '../util.js';
+import { isHQ, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js';
 import { SAFE_CATS, safeDocsFor } from '../config.js';
 import { signedFile } from './media.js';
-import { viewSubs, venIn, refreshSubs } from './subcon.js';
-import { viewCost, refreshCosts } from './cost.js';
+import { venIn } from './subcon.js';
 import { render, reloadNow } from '../shell.js';
-
-function gongmuTabs() {
-  return el('div', { class: 'subtabs', role: 'group', 'aria-label': '공무·정산 구분' },
-    [['safe', '안전관리비'], ['out', isHQ() ? '협력업체(외주)' : '협력업체 금액'], ['cost', '현장 원가']].map(([k, t]) => el('button', { type: 'button', 'data-gm': k, 'aria-pressed': String((S.gongmu.tab || 'safe') === k),
-      onclick: () => { S.gongmu.tab = k; render(); if (k === 'out') refreshSubs(); if (k === 'cost') refreshCosts(); } }, t)));
-}
 
 export function viewGongmu() {
   const wrap = col();
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, '권한이 부여된 현장이 없습니다. 본사가 [명부·현장 관리 > 현장·소장]에서 소장을 배정하면 여기에 나타납니다.');
-  if (S.gongmu.tab === 'out') return viewSubs(gongmuTabs());
-  if (S.gongmu.tab === 'cost') return viewCost(gongmuTabs());
+  if (!sites.length) return el('div', { class: 'card empty' }, '권한이 부여된 현장이 없습니다. 본사가 [계약 > 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.gongmu.site || !sites.some(s => s.id === S.gongmu.site)) S.gongmu.site = sites[0].id;
   const sid = S.gongmu.site;
-  const site = siteById(sid);
-  const budget = Number(site.safety_budget) || 0;
+  const site = siteById(sid) || {};
+  const managed = safetyManaged(site);
   const items = safetyItemsOf(sid).slice().sort((a, b) => (String(a.spent_date) < String(b.spent_date) ? 1 : -1));
-  const used = safeUsedAmount(sid);
-  const rate = budget ? Math.round(used / budget * 1000) / 10 : 0;
 
   wrap.append(el('div', { class: 'row' },
     el('div', { style: 'flex:1 1 300px' },
-      el('h1', { text: '공무·정산' }),
-      el('div', { class: 'sub', text: '관급·사급 현장의 안전관리비 집행과 증빙을 모읍니다. 개인보호구는 5종(지급대장·착용사진 포함), 그 외 항목은 4종의 증빙이 있어야 정산에서 인정받기 쉽습니다.' })),
+      el('h1', { text: '안전관리비' }),
+      el('div', { class: 'sub', text: '관급 현장의 안전관리비 집행과 증빙을 모읍니다. 개인보호구는 5종(지급대장·착용사진 포함), 그 외 항목은 4종의 증빙이 있어야 정산에서 인정받기 쉽습니다.' })),
     el('label', { class: 'f', style: 'flex:0 1 320px' }, '현장',
       el('select', { id: 'sf-site', onchange: e => { S.gongmu.site = e.target.value; render(); } },
-        sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))), gongmuTabs());
+        sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name + (safetyManaged(s) ? '' : ' (미적용)')))))));
+
+  /* ---------- 미적용 현장: 경고 없이 [정산 관리 켜기]만 ---------- */
+  if (!managed) {
+    const onBtn = isHQ()
+      ? el('button', { type: 'button', class: 'btn pri', id: 'sf-enable', onclick: async ev => {
+          ev.target.disabled = true;
+          const r = await updateRow('sites', sid, { safety_manage: true });
+          ev.target.disabled = false;
+          if (!r.ok) { flash(r.message, 'bad'); return; }
+          flash(siteName(sid) + ' 안전관리비 정산 관리를 켰습니다.');
+          await reloadNow();
+        } }, '정산 관리 켜기')
+      : el('span', { class: 'ksub' }, '정산 관리 적용 여부는 본사가 [계약 > 현장 · 원도급 등록]에서 켭니다.');
+    wrap.append(el('section', { class: 'card', id: 'sf-off-card' },
+      el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, (site.order_kind || '민간') + ' 현장 · 안전관리비 정산 관리 미적용 (선택)'), el('span', { class: 'chip' }, '미적용')),
+      el('div', { class: 'sub', style: 'margin-top:6px' }, '이 현장은 안전관리비 정산 관리를 적용하지 않습니다. 안전관리비 증빙 누락 경고·배지를 띄우지 않으며, 기존에 쌓인 자료는 그대로 보존합니다. 필요하면 아래 버튼으로 켤 수 있습니다 (산업안전보건법 제72조 — 총공사금액 2,000만 원 이상 공사는 계상·정산 대상).'),
+      el('div', { class: 'row', style: 'margin-top:10px;align-items:center' }, onBtn, el('span', { class: 'ksub' }, '적용으로 바꾸면 계상액·집행률·증빙 체크를 다시 씁니다.'))));
+    if (items.length) {
+      wrap.append(el('section', { class: 'card', id: 'sf-preserved' },
+        el('details', null, el('summary', null, '보존된 기존 안전관리비 기록 ' + items.length + '건 · ' + won(safeUsedAmount(sid))),
+          el('div', { class: 'sub' }, '미적용 전환 전에 등록된 기록입니다. 지우지 않고 그대로 보존합니다.'),
+          items.map(it => el('div', { class: 'w', style: 'opacity:.8' }, el('div', { class: 'who' }, el('div', { class: 'nm' }, (it.cat || '') + ' · ' + it.name), el('div', { class: 'jb' }, [it.spent_date ? dlabel(it.spent_date) : '', it.vendor].filter(Boolean).join(' · '))),
+            el('b', null, won(it.amount)))))));
+    }
+    return wrap;
+  }
+
+  /* ---------- 적용 현장 ---------- */
+  const budget = Number(site.safety_budget) || 0;
+  const used = safeUsedAmount(sid);
+  const rate = budget ? Math.round(used / budget * 1000) / 10 : 0;
 
   // 계상액 · 집행률
   const bud = moneyInput({ id: 'sf-budget', value: num(budget), placeholder: '예: 42,000,000', disabled: isHQ() ? null : true });
   const budCard = el('section', { class: 'card' },
     el('h2', null, '안전관리비 계상액 · 집행'),
-    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '관급 현장은 안전관리비를 따로 계상해 정산합니다. 반려된 건은 사용액에서 빼고 집행률을 계산합니다.'),
+    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '관급 현장은 안전관리비를 따로 계상해 정산합니다. 반려된 건은 사용액에서 빼고 집행률을 계산합니다. 금액은 공급가 기준이며 VAT는 10% 원미만 절사입니다.'),
     el('div', { class: 'row', style: 'align-items:end' },
       el('label', { class: 'f' }, '계상액 (예산, 원)', bud),
       isHQ() ? el('button', { type: 'button', class: 'btn dark', id: 'sf-budget-save', onclick: async ev => {
@@ -57,7 +78,7 @@ export function viewGongmu() {
         await reloadNow();
       } }, '계상액 저장') : el('div', { class: 'sub', style: 'flex:1 1 220px' }, '계상액(예산)은 본사가 정합니다. 현장에서는 쓴 내역과 증빙만 올려 주세요.')),
     el('div', { class: 'stats', style: 'margin-top:10px' },
-      stat('계상액', won(budget)), stat('누적 사용액', won(used)), stat('잔액', won(budget - used)), stat('집행률', rate + '%')),
+      stat('계상액', won(budget)), stat('누적 사용액 (공급가)', won(used)), stat('VAT (10% 절사)', won(vatOf(used))), stat('잔액', won(budget - used)), stat('집행률', rate + '%')),
     el('div', { style: 'height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:10px' },
       el('div', { style: 'height:100%;width:' + Math.min(100, Math.max(0, rate)) + '%;background:' + (rate > 100 ? 'var(--bad)' : rate >= 90 ? 'var(--warn)' : 'var(--or)') })),
     rate > 100 ? el('div', { class: 'note bad', style: 'margin-top:10px' }, '계상액을 넘었습니다. 초과분은 발주처 승인·설계변경 근거가 없으면 정산에서 불인정될 수 있습니다.') : null);
@@ -107,10 +128,10 @@ export function viewGongmu() {
 
   wrap.append(el('section', { class: 'card' },
     el('h2', null, '안전관리비 사용 건 등록'),
-    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '품목 분류를 바꾸면 필수 증빙이 개인보호구 5종 / 그 외 4종으로 자동으로 바뀝니다. 첨부 파일은 비공개 Storage(safety-docs 버킷, {company_id}/{site_id}/…)에 업로드됩니다.'),
+    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, '품목 분류를 바꾸면 필수 증빙이 개인보호구 5종 / 그 외 4종으로 자동으로 바뀝니다. 첨부 파일은 비공개 Storage(safety-docs 버킷, {company_id}/{site_id}/…)에 업로드됩니다. 금액은 공급가 기준 — VAT(10% 원미만 절사) · 합계는 저장된 목록에서 3열로 보여 줍니다.'),
     el('div', { class: 'row' },
       el('label', { class: 'f' }, '사용일자', dateInp), el('label', { class: 'f' }, '법정 사용항목', catSel),
-      el('label', { class: 'f', style: 'flex:2 1 240px' }, '품명', nameInp), el('label', { class: 'f' }, '금액 (원)', amtInp)),
+      el('label', { class: 'f', style: 'flex:2 1 240px' }, '품명', nameInp), el('label', { class: 'f' }, '금액 (원, 공급가)', amtInp)),
     el('div', { class: 'row' }, el('label', { class: 'f' }, '거래처', vendorInp), el('label', { class: 'f', style: 'flex:3 1 260px' }, '메모', memoInp)),
     docBox,
     el('div', { class: 'row', style: 'align-items:center;margin-top:10px' }, saveBtn,
@@ -120,7 +141,7 @@ export function viewGongmu() {
   const listCard = el('section', { class: 'card flat' },
     el('div', { class: 'hd' },
       el('h2', { style: 'margin:0' }, '사용 내역 · 증빙 체크 (' + items.length + '건)'),
-      el('div', { class: 'sub' }, '증빙 파일은 비공개 버킷에서 Signed URL(1시간)로 미리보기합니다.')));
+      el('div', { class: 'sub' }, '증빙 파일은 비공개 버킷에서 Signed URL(1시간)로 미리보기합니다. 금액은 공급가 · VAT(10% 절사) · 합계 3열로 표시합니다.')));
   if (!items.length) listCard.append(el('div', { class: 'empty' }, '등록된 안전관리비 사용 내역이 없습니다.'));
 
   for (const item of items) {
@@ -156,13 +177,14 @@ export function viewGongmu() {
       await reloadNow();
     } }, '삭제'));
 
+    const amt = Number(item.amount) || 0;
     listCard.append(el('div', { style: 'padding:12px 16px;border-bottom:1px solid var(--line)', 'data-safety-id': item.id },
       el('div', { class: 'row between' },
         el('div', null, el('b', null, item.cat + ' · ' + item.name), ' ',
           el('span', { class: 'pill ' + stCls }, stLabel), ' ',
           item.status === 'ok' ? el('span', { class: 'chip ok' }, '본사 확인') : null, ' ',
           el('span', { class: 'chip' }, '증빙 ' + req.length + '종 · ' + (item.doc_type === 'ppe' ? '개인보호구(ppe)' : '시설(facility)'))),
-        el('b', null, won(item.amount))),
+        el('b', null, '공급가 ' + won(amt) + ' · VAT ' + num(vatOf(amt)) + ' · 합계 ' + num(amt + vatOf(amt)))),
       el('div', { class: 'sub', style: 'margin-top:4px' },
         [item.spent_date ? dlabel(item.spent_date) : '', item.vendor, item.memo].filter(Boolean).join(' · ')),
       docsRow, actions));

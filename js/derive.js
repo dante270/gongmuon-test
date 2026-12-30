@@ -70,7 +70,34 @@ export function pendingLogCount() {
 
 export function gongmuBadgeCount() {
   const ids = mySiteIds();
-  return S.data.safetyItems.filter(x => ids.has(x.site_id) && safeMissing(x).length).length;
+  // 안전관리비 정산 관리「미적용」 현장은 누락 경고를 띄우지 않는다 (v4.6)
+  return S.data.safetyItems.filter(x => ids.has(x.site_id) && safeMissing(x).length && safetyManaged(siteById(x.site_id))).length;
+}
+
+/* ===== v4.6 — 현장 정책 스위치(밟주 구분 · 안전관리비 정산 관리 · 준공 완료) · 공사기간 D-day ===== */
+export const siteKind = s => (s && s.order_kind) || '민간';
+export const safetyManaged = s => !!(s && s.safety_manage);
+export const siteDone = s => !!(s && s.site_phase === '준공 완료');
+export const siteDoneDate = s => { const v = s && (s.done_date || (siteDone(s) ? s.end_date : '')); return v ? String(v).slice(0, 10) : ''; };
+// 공사기간 · D-day 배지 — 진행 중: 착공 D-N / 준공 D-N(30일 이내 주황) / 지연 빨강 · 준공 완료: 네이비 「준공 완료 (YYYY-MM-DD)」
+export function sitePeriod(s) {
+  const start = (s && s.start_date) || '', end = (s && s.end_date) || '';
+  const r = { start, end, has: !!(start && end), toStart: start ? dayDiff(today(), start) : null, toEnd: end ? dayDiff(today(), end) : null, total: 0, elapsedPct: 0, state: 'na', badge: '기간 미입력', cls: 'na', elapTxt: '', done: false, doneDate: '' };
+  if (r.has) r.total = Math.max(1, dayDiff(start, end));
+  if (siteDone(s) || (s && s.status === '준공')) {
+    r.done = true; r.doneDate = siteDoneDate(s); r.state = 'done'; r.elapsedPct = 100;
+    r.badge = '준공 완료' + (r.doneDate ? ' (' + r.doneDate + ')' : ''); r.cls = 'doneb'; r.elapTxt = '공기 100% · 준공 완료';
+    return r;
+  }
+  if (!r.has) return r;
+  const el = Math.max(0, Math.min(r.total, dayDiff(start, today())));
+  r.elapsedPct = Math.round(el / r.total * 1000) / 10;
+  if (r.toStart > 0) { r.state = 'pre'; r.badge = '착공 D-' + r.toStart; r.cls = 'pre'; r.elapsedPct = 0; }
+  else if (r.toEnd > 0) { r.state = r.toEnd <= 30 ? 'soon' : 'run'; r.badge = '준공 D-' + r.toEnd; r.cls = r.toEnd <= 30 ? 'warn' : 'ok'; }
+  else if (r.toEnd === 0) { r.state = 'soon'; r.badge = '준공 D-DAY'; r.cls = 'warn'; r.elapsedPct = 100; }
+  else { r.state = 'late'; r.badge = '준공 D+' + Math.abs(r.toEnd) + ' 지연'; r.cls = 'bad'; r.elapsedPct = 100; }
+  r.elapTxt = '공기 ' + Math.round(r.elapsedPct) + '% 경과';
+  return r;
 }
 
 /* ===================== 공정률 1단계 (2026-12-21 이식) =====================
@@ -148,7 +175,7 @@ export const man = n => {
 // 대표가 챙길 일 (건축주·발주처·대외): 준공 지연, 준공일, 착공 지연, 공사 중지, 추가공사 협의, 적자 예상·낮은 이익률.
 export function ceoIssues(sid, s) {
   const t = today(), out = [];
-  if (s.status === '준공') return out;
+  if (s.status === '준공' || siteDone(s)) return out;
   const el0 = elapsedPct(s, t), pr = latestProg(sid);
   if (s.status === '준비' && s.start_date && s.start_date < t) out.push(['warn', '착공 예정일(' + dshort(s.start_date) + ')이 지났는데 착공 전']);
   if (s.status === '휴면') out.push(['warn', '공사 중지(휴면) · 재개 일정 건축주 협의']);

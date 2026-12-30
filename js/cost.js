@@ -116,7 +116,7 @@ export function siteOutlook(sid) {
   return done(N(s.amount) + chgAmt, c.tot, outLeft, { chgAmt, c });
 }
 export const plSig = o => (!o.rev ? ['none', '도급 미입력'] : o.est < 0 ? ['bad', '적자 예상'] : o.rate < 5 ? ['warn', '이익률 낮음'] : ['ok', '정상']);
-export const PL_NOTE = '예상 남는 금액 = 도급(계약금액 + 추가공사 합의) − 지금까지 투입 − 외주 계약 잔액. 앞으로 들어갈 직영 노무비·장비비·경비와 보험료·본사 관리비는 빠져 있어 실제보다 크게 나옵니다 (직영 잔여 공사비 반영 전). 계약금액은 부가세 별도로 보고 계산합니다.';
+export const PL_NOTE = '예상 손익 = 실제 계약 금액(최초 도급 + 추가공사 합의) − 실제 투입 금액(노무·자재·장비·외주·현장경비) − 외주 계약 잔액. 앞으로 들어갈 직영 노무비·장비비·경비와 보험료·본사 관리비는 빠져 있어 실제보다 크게 나옵니다 (직영 잔여 공사비 반영 전). 금액은 공급가 기준(부가세 별도)입니다.';
 
 // 여러 현장 합계. sid 없으면 회사 전체. 도입 전 이월은 날짜가 없어 기간 합계에는 넣지 않는다.
 export function costIn(from, to, sid) {

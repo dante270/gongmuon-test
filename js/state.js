@@ -26,6 +26,13 @@ export const emptySub = () => ({ site: '', open: false, form: {}, file: null, ve
 // 공무·정산 > 현장 원가 화면의 입력 상태
 export const emptyCost = () => ({ site: '', P: '', det: 'lab', open: {}, mat: {}, matEdit: '', rent: {}, rentEdit: '', chg: {}, chgEdit: '', carrySite: '' });
 
+// v4.6 — 탭별 하위 시트(계약·서류·기성·외주·추가공사) 선택 상태
+export const emptySheets = () => ({ contracts: 'site', docs: 'docs', bill: 'budget' });
+// 경리 전달용 내보내기 필터 (현장별 / 전체 기간)
+export const emptyLedger = () => ({ site: '', from: '', to: '' });
+// 현장일보 회사 DB 검색어
+export const emptyDbSearch = () => ({ w: '', e: '' });
+
 // v2.1 — 일보 초안 / 영수증 입력 / 기성 / 서류 상태
 export const emptyDaily = () => ({ site: '', date: today(), draft: null, draftFor: '', dirty: false, modal: null });
 export const emptyReceipt = () => ({ site: '', form: null, editing: null, scan: null });
@@ -47,6 +54,9 @@ export const S = {
   receipt: emptyReceipt(),
   bill: emptyBill(),
   docs: emptyDocs(),
+  sheet: emptySheets(),
+  ledger: emptyLedger(),
+  dbSearch: emptyDbSearch(),
   labor: { month: today().slice(0, 7), site: '', cs: '' },
   gongmu: { site: '', tab: 'safe' },
   sub: emptySub(),
