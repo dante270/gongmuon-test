@@ -12,14 +12,14 @@ export function viewReport() {
   if (S.report.site && !sites.some(s => s.id === S.report.site)) S.report.site = '';
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' },
+    el('div', { style: 'flex:1 1 100%; min-width:0' },
       el('h1', { text: '신고 자료' }),
       el('div', { class: 'sub', text: '확정된 출역으로 신고에 옮길 표를 만듭니다. 신고는 회사나 담당 노무사·세무사가 합니다. 공제는 계산하지 않습니다.' })),
-    el('label', { class: 'f', style: 'flex:0 1 220px' }, '현장',
+    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'rp-site', onchange: e => { S.report.site = e.target.value; render(); } },
         el('option', { value: '' }, '전체 현장'),
         sites.map(s => el('option', { value: s.id, selected: s.id === S.report.site }, s.name)))),
-    el('label', { class: 'f', style: 'flex:0 1 190px' }, '월',
+    el('label', { class: 'f', style: 'flex:0 1 220px; max-width:100%' }, '월',
       el('input', { id: 'rp-month', type: 'month', value: S.report.month, onchange: e => { if (e.target.value) { S.report.month = e.target.value; render(); } } }))));
 
   const visSite = new Set(S.report.site ? [S.report.site] : sites.map(s => s.id));

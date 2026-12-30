@@ -30,11 +30,11 @@ export function viewDocs() {
   const wrap = col();
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' }, el('h1', { text: '서류' }),
+    el('div', { style: 'flex:1 1 100%; min-width:0' }, el('h1', { text: '서류' }),
       el('div', { class: 'sub' }, '근로기준법 §17 월별 근로계약서 · 당일 단가 변경 확인서 · §48 임금명세서가 일보와 자동으로 이어지고, 신고기한·8일 룰·사진대지·제출용 서류 묶음을 한 곳에서 봅니다.')),
-    el('label', { class: 'f', style: 'flex:0 1 300px' }, '현장',
+    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'dc-site', onchange: e => { S.docs.site = e.target.value; render(); } }, sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name)))),
-    el('label', { class: 'f', style: 'flex:0 1 170px' }, '월',
+    el('label', { class: 'f', style: 'flex:0 1 220px; max-width:100%' }, '월',
       el('input', { id: 'dc-month', type: 'month', value: month, onchange: e => { if (e.target.value) { S.docs.month = e.target.value; render(); } } }))));
 
   const roster = rosterWorkers();
@@ -64,12 +64,15 @@ export function viewDocs() {
       el('tbody', null, priceRows.length ? priceRows : el('tr', null, td('명부에 근로자가 없습니다.')))))
   );
 
-  // 월별 근로계약서 (§17)
+  // 월별 근로계약서 (§17) — 미서명 명단은 칩에 나열하지 않고 요약 + 펼침 목록으로 보여 준다 (278명 한 줄 넘침 방지)
   const contractRow = el('div', { class: 'ovrow', id: 'monthly-contract-row' },
     el('div', { class: 'ovl' },
-      el('b', null, '월별 근로계약서 (§17) ', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok') }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length + ' (' + names5(unsigned.map(w => w.name)) + ')' : ''))),
-      el('span', { class: 'ksub' }, Number(month.slice(5)) + '월분 · 1일 소정근로 8시간 · 일급·주휴(§55)·연차(§60)·가산(§56)·직종별 단가표 연동 단서 포함 · 최저임금 ' + num(minW.hourly) + '원/시')),
-    el('div', { class: 'row' },
+      el('b', null, '월별 근로계약서 (§17) ', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok'), id: 'contract-sign-chip' }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length + '명' : ''))),
+      el('span', { class: 'ksub' }, Number(month.slice(5)) + '월분 · 1일 소정근로 8시간 · 일급·주휴(§55)·연차(§60)·가산(§56)·직종별 단가표 연동 단서 포함 · 최저임금 ' + num(minW.hourly) + '원/시'),
+      unsigned.length ? el('details', { class: 'ovnames', id: 'contract-unsigned-names' },
+        el('summary', null, '미서명 명단 보기 (' + unsigned.length + '명)'),
+        el('div', { class: 'ovnames-list', id: 'contract-unsigned-list' }, unsigned.map(w => w.name).join(', '))) : null),
+    el('div', { class: 'ovact' },
       el('button', { type: 'button', class: 'btn sm', id: 'btn-contract-preview', onclick: () => openContractPreview() }, '표준 계약서 미리보기'),
       ro ? null : el('button', { type: 'button', class: 'btn sm pri', id: 'btn-contract-manage', onclick: () => { S.labor.site = sid; S.labor.month = month; setTab('docs', 'labor'); } }, '근로계약서 작성·서명 관리')));
   aCard.append(contractRow);

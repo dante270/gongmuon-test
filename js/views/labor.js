@@ -12,14 +12,14 @@ export function viewLabor() {
   if (S.labor.site && !sites.some(s => s.id === S.labor.site)) S.labor.site = '';
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' },
+    el('div', { style: 'flex:1 1 100%; min-width:0' },
       el('h1', { text: '노무비·장비 집계' }),
       el('div', { class: 'sub', text: '본사가 확정한 출역·작업일보를 기준으로 월별 노무비와 장비비를 집계합니다. 확인 대기·수정 요청 건은 집계에서 제외됩니다.' })),
-    el('label', { class: 'f', style: 'flex:0 1 220px' }, '현장',
+    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'lb-site', onchange: e => { S.labor.site = e.target.value; render(); } },
         el('option', { value: '' }, '전체 현장'),
         sites.map(s => el('option', { value: s.id, selected: s.id === S.labor.site }, s.name)))),
-    el('label', { class: 'f', style: 'flex:0 1 190px' }, '월',
+    el('label', { class: 'f', style: 'flex:0 1 220px; max-width:100%' }, '월',
       el('input', { id: 'lb-month', type: 'month', value: S.labor.month, onchange: e => { if (e.target.value) { S.labor.month = e.target.value; render(); } } }))));
 
   const visSite = new Set(S.labor.site ? [S.labor.site] : sites.map(s => s.id));

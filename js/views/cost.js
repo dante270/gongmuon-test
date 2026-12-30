@@ -152,9 +152,9 @@ function viewCostHq(tabs) {
   const months = []; for (let m = cm, i = 0; i < 6 || (m >= first && i < 60); i++, m = prevMonth(m)) months.push(m);
   const wrap = col();
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' }, el('h1', { text: '현장 원가' }), el('div', { class: 'sub' }, '노무비·장비비·경비·자재비·외주비를 현장별로 모아 얼마 들어갔고, 얼마 결제해야 하고, 얼마 남았는지 봅니다. 금액은 공급가액(부가세 별도).')),
-    el('label', { class: 'f', style: 'flex:0 1 260px' }, '현장', el('select', { id: 'cost-site', onchange: e => { st.site = e.target.value; render(); } }, el('option', { value: '', selected: !st.site }, '전체 현장'), sites.map(s => el('option', { value: s.id, selected: s.id === st.site }, s.name)))),
-    el('label', { class: 'f', style: 'flex:0 1 200px' }, '기간', el('select', { id: 'cost-p', onchange: e => { st.P = e.target.value; render(); } }, el('option', { value: '', selected: !P }, '누계 (착공~오늘)'), months.map(m => el('option', { value: m, selected: m === P }, mfull(m) + (m === cm ? ' (이번 달)' : '')))))));
+    el('div', { style: 'flex:1 1 100%; min-width:0' }, el('h1', { text: '현장 원가' }), el('div', { class: 'sub' }, '노무비·장비비·경비·자재비·외주비를 현장별로 모아 얼마 들어갔고, 얼마 결제해야 하고, 얼마 남았는지 봅니다. 금액은 공급가액(부가세 별도).')),
+    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장', el('select', { id: 'cost-site', onchange: e => { st.site = e.target.value; render(); } }, el('option', { value: '', selected: !st.site }, '전체 현장'), sites.map(s => el('option', { value: s.id, selected: s.id === st.site }, s.name)))),
+    el('label', { class: 'f', style: 'flex:0 1 240px; max-width:100%' }, '기간', el('select', { id: 'cost-p', onchange: e => { st.P = e.target.value; render(); } }, el('option', { value: '', selected: !P }, '누계 (착공~오늘)'), months.map(m => el('option', { value: m, selected: m === P }, mfull(m) + (m === cm ? ' (이번 달)' : '')))))));
   if (tabs) wrap.append(tabs);
   wrap.append(el('div', { class: 'stats', id: 'cost-stats' }, stat('투입 합계 · ' + (P ? mlabel(P) : '누계'), man(T.tot)), stat('결제 대기', man(payT)), stat('확인 대기 (미확정)', man(wait)),
     P ? null : stat('도급 (추가공사 포함)', man(O.rev)), P ? null : stat('잔여 (도급 − 투입)', man(O.left)), P ? null : stat('예상 남는 금액' + (O.rev ? ' (' + rateOf(O) + '%)' : ''), man(O.est))));

@@ -22,10 +22,10 @@ export function viewGongmu() {
   const items = safetyItemsOf(sid).slice().sort((a, b) => (String(a.spent_date) < String(b.spent_date) ? 1 : -1));
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' },
+    el('div', { style: 'flex:1 1 100%; min-width:0' },
       el('h1', { text: '안전관리비' }),
       el('div', { class: 'sub', text: '관급 현장의 안전관리비 집행과 증빙을 모읍니다. 개인보호구는 5종(지급대장·착용사진 포함), 그 외 항목은 4종의 증빙이 있어야 정산에서 인정받기 쉽습니다.' })),
-    el('label', { class: 'f', style: 'flex:0 1 320px' }, '현장',
+    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'sf-site', onchange: e => { S.gongmu.site = e.target.value; render(); } },
         sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name + (safetyManaged(s) ? '' : ' (미적용)')))))));
 

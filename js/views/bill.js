@@ -18,9 +18,9 @@ export function viewBill() {
   const wrap = col();
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' }, el('h1', { text: '실행예산 대비표' }),
+    el('div', { style: 'flex:1 1 100%; min-width:0' }, el('h1', { text: '실행예산 대비표' }),
       el('div', { class: 'sub' }, '도급금액·실행예산·공정률만 확인하면 집행률과 예상원가가 자동으로 나오고, 이번 달 발주처에 낼 기성청구서·세금계산서 초안이 바로 만들어집니다.')),
-    el('label', { class: 'f', style: 'flex:0 1 320px' }, '현장',
+    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'bl-site', onchange: e => { S.bill.site = e.target.value; S.bill.draft = false; S.bill.bud = {}; S.bill.prg = null; S.bill.prev = null; render(); } },
         sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))));
 

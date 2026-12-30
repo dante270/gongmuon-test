@@ -15,14 +15,14 @@ export function viewLedger() {
   const wrap = col();
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' },
+    el('div', { style: 'flex:1 1 100%; min-width:0' },
       el('h1', { text: '경리 내보내기' }),
       el('div', { class: 'sub' }, '공무온이 쌓은 공무 자료를 단테 경리부가 그대로 받아 회계 계정만 붙일 수 있는 기본 양식으로 내려받습니다. 공무 분류는 노무 · 자재 · 장비 · 외주 · 현장경비 5가지입니다.')),
-    el('label', { class: 'f', style: 'flex:0 1 260px' }, '현장',
+    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'lg-site', onchange: e => { st.site = e.target.value; render(); } },
         el('option', { value: '', selected: !st.site }, '전체 현장'), sites.map(s => el('option', { value: s.id, selected: s.id === st.site }, s.name)))),
-    el('label', { class: 'f', style: 'flex:0 1 170px' }, '기간 시작', el('input', { id: 'lg-from', type: 'date', value: st.from || '', onchange: e => { st.from = e.target.value; render(); } })),
-    el('label', { class: 'f', style: 'flex:0 1 170px' }, '기간 끝', el('input', { id: 'lg-to', type: 'date', value: st.to || '', onchange: e => { st.to = e.target.value; render(); } }))));
+    el('label', { class: 'f', style: 'flex:0 1 200px; max-width:100%' }, '기간 시작', el('input', { id: 'lg-from', type: 'date', value: st.from || '', onchange: e => { st.from = e.target.value; render(); } })),
+    el('label', { class: 'f', style: 'flex:0 1 200px; max-width:100%' }, '기간 끝', el('input', { id: 'lg-to', type: 'date', value: st.to || '', onchange: e => { st.to = e.target.value; render(); } }))));
 
   const rows = ledgerRows({ site: st.site, from: st.from, to: st.to });
   const t = ledgerTotals(rows);

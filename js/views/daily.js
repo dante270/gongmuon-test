@@ -137,10 +137,10 @@ export function viewDaily() {
       el('h1', { text: '일보' }),
       el('div', { class: 'sub' }, statusNode),
       el('div', { class: 'ksub', style: 'margin-top:4px' }, '퇴근 전 30초 컷 — 사진 1장을 찍고 [어제 인원 그대로] 한 번. 빠진 사람만 체크를 풀고, 공수·당일 일당은 바꿀 사람만 눌러 고칩니다.')),
-    el('label', { class: 'f' }, '현장',
+    el('label', { class: 'f', style: 'flex:1 1 420px; max-width:100%' }, '현장',
       el('select', { id: 'dl-site', onchange: e => { S.daily.site = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } },
         sites.map(s => el('option', { value: s.id, selected: s.id === S.daily.site }, s.name + (s.status !== '진행' ? ' (' + s.status + ')' : ''))))),
-    el('label', { class: 'f' }, '날짜',
+    el('label', { class: 'f', style: 'flex:0 1 220px; max-width:100%' }, '날짜',
       el('input', { id: 'dl-date', type: 'date', value: date, max: today(), onchange: e => { if (e.target.value) { S.daily.date = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } } }))));
 
   if (isHQ() || isExec()) wrap.append(el('div', { class: 'note warn' }, isExec()

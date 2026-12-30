@@ -27,14 +27,14 @@ export function viewCheck() {
   const confirmedMonth = confirmed.filter(l => String(l.log_date).startsWith(thisMonth)).length;
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' },
+    el('div', { style: 'flex:1 1 100%; min-width:0' },
       el('h1', { text: '확인' }),
       el('div', { class: 'sub', text: ro
         ? '대표 보기 전용 — 소장이 올린 일보와 영수증 문서의 확인·확정 현황을 열람합니다. 확정·수정 요청·승인·반려는 본사 [확인·마감]에서 합니다.'
         : isHQ()
           ? '본사 경리 확인 화면입니다. 소장이 사진 1장으로 올린 일보와 영수증 문서를 검토해 확정·승인하거나 수정 요청·반려를 보냅니다. 확정된 일보는 소장이 다시 고칠 수 없습니다.'
           : '맡은 현장의 작성 현황입니다. 본사가 확정하거나 수정 요청한 결과를 볼 수 있고, 수정 요청이 오면 [일보] 탭에서 고쳐 다시 올립니다.' })),
-    sites.length > 1 ? el('label', { class: 'f', style: 'flex:0 1 240px' }, '현장',
+    sites.length > 1 ? el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'ck-site', onchange: e => { S.csite = e.target.value; render(); } },
         el('option', { value: '' }, '전체 현장'),
         sites.map(s => el('option', { value: s.id, selected: s.id === S.csite }, s.name)))) : null));

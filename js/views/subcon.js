@@ -7,7 +7,7 @@ import { live, rentAmt } from '../cost.js';
 import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js';
 import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js';
 import { BUCKET } from '../config.js';
-import { render } from '../shell.js';
+import { render, reloadNow } from '../shell.js';
 
 const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const vatOf = n => Math.floor((n || 0) * 0.1);
@@ -108,16 +108,20 @@ function viewSubsHq(tabs, embedded) {
   const every = liveContracts(), list = st.site ? every.filter(c => c.k.site_id === st.site) : every, T = totals(list);
   const wait = sum(list, c => c.claims.filter(x => x.status === '청구').length);
   const wrap = col();
-  wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' }, el(embedded ? 'h2' : 'h1', { text: embedded ? '외주(협력업체) · 도급계약' : '공무·정산' }),
+  wrap.append(el('div', { class: 'row', style: 'gap:8px 12px' },
+    el('div', { style: 'flex:1 1 100%; min-width:0' }, el(embedded ? 'h2' : 'h1', { text: embedded ? '외주(협력업체) · 도급계약' : '공무·정산' }),
       el('div', { class: 'sub' }, ro
         ? '협력업체 외주 계약과 미지급금 현황을 회사 전체 기준으로 열람합니다 (대표 · 보기 전용 — 등록·변경·확정·지급 처리는 본사가 합니다). 금액은 공급가 · VAT(10% 절사) · 합계 3열 통일입니다.'
         : '협력업체 외주 계약은 본사가 총괄 관리합니다. 확정 기성 대비 미지급액은 [지급 처리]로 부분·전액 지급을 기록합니다. 금액은 공급가 · VAT(10% 절사) · 합계 3열 통일입니다.')),
-    el('label', { class: 'f', style: 'flex:0 1 320px' }, '현장', el('select', { id: 'out-site', onchange: e => { st.site = e.target.value; render(); } },
+    // 현장 선택기는 제목·설명 아래 별도 줄(좌측 정렬 · 넉넉한 폭) — 긴 현장명이 잘리지 않게
+    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%; margin:0' }, '현장', el('select', { id: 'out-site', title: st.site ? siteName(st.site) : '전체 현장', onchange: e => { st.site = e.target.value; render(); } },
       el('option', { value: '', selected: !st.site }, '전체 현장'), sites.map(s => el('option', { value: s.id, selected: s.id === st.site }, s.name))))));
   if (tabs) wrap.append(tabs);
-  wrap.append(el('div', { class: 'stats' }, stat('외주 계약', list.length + '건'), stat('계약금액 (공급가)', man(T.amt)), stat('계약 VAT · 합계', man(list.reduce((t, c) => t + vatOf(c.amt), 0)) + ' · ' + man(T.amt + list.reduce((t, c) => t + vatOf(c.amt), 0))), stat('기성 확정 누계', man(T.conf)),
-    stat('지급 누계', man(T.paid)), stat('미지급금 (공급가 기준)', man(T.unpaid)), stat('계약 잔액 (계약−지급)', man(T.amt - T.paid))));
+  // 상단 KPI — 1행 '계약 기준' 4장 + 2행 '기성·지급 기준' 4장 (2줄 4열 그리드 · 억 단위 금액도 잘리지 않게 여유 배치)
+  const vatT = list.reduce((t, c) => t + vatOf(c.amt), 0);
+  wrap.append(el('div', { class: 'stats kpi2', id: 'sub-kpi' },
+    stat('외주 계약', list.length + '건'), stat('계약금액 (공급가)', man(T.amt)), stat('계약 VAT (10% 절사)', man(vatT)), stat('계약 합계 (공급가+VAT)', man(T.amt + vatT)),
+    stat('기성 확정 누계', man(T.conf)), stat('지급 누계', man(T.paid)), stat('미지급금 (공급가 기준)', man(T.unpaid)), stat('계약 잔액 (계약−지급)', man(T.amt - T.paid))));
   if (wait) wrap.append(el('div', { class: 'note warn' }, '확인 대기 중인 기성 청구가 ' + wait + '건 있습니다. 아래 표에서 계약을 열어 확정해 주세요.'));
 
   const rows = list.map(c => el('tr', { class: 'click', 'data-sub-id': c.id, onclick: () => openSub(c.id) },
@@ -412,8 +416,17 @@ function vendorBook() {
   }
   for (const x of D.rentals.filter(live)) add(at(x.vendor), '장비', { site: x.site_id, what: x.name + ' (월대)', date: x.end_date && x.end_date < today() ? x.end_date : today() < x.start_date ? x.start_date : today(), amt: rentAmt(x, '', today()) });
   for (const x of D.materials.filter(live)) add(at(x.vendor), '자재', { site: x.site_id, what: x.item, date: x.traded_on, amt: Number(x.amount) || 0 });
-  if (!isManager()) for (const q of D.equipment) { const r = at(q.vendor); if (r) { r.kinds.add('장비'); r.biz_no = r.biz_no || q.biz_no || ''; r.ceo = r.ceo || q.ceo || ''; r.phone = r.phone || q.vphone || ''; } }
-  for (const r of B.values()) { r.amt = sum(r.lines, l => l.amt); r.last = r.lines.reduce((m, l) => (l.date > m ? l.date : m), ''); r.sites = new Set(r.lines.map(l => l.site)); }
+  if (!isManager()) for (const q of D.equipment) { const r = at(q.vendor); if (r) { r.kinds.add('장비'); r.biz_no = r.biz_no || q.biz_no || ''; r.ceo = r.ceo || q.ceo || ''; r.phone = r.phone || q.vphone || q.op_phone || ''; if (q.kind) (r.eqKinds = r.eqKinds || new Set()).add(q.kind); } }
+  for (const r of B.values()) {
+    r.amt = sum(r.lines, l => l.amt); r.last = r.lines.reduce((m, l) => (l.date > m ? l.date : m), ''); r.sites = new Set(r.lines.map(l => l.site));
+    // 주력 공종·품목 기본값 — 거래 기록(장비 종류·자재 품목·외주 공종·안전관리비 항목)에서 추출 (명부에 값이 없을 때만)
+    if (!r.trade) {
+      const uniq = a => [...new Set(a.filter(Boolean))];
+      const eqK = uniq([...((r.eqKinds) || []), ...r.lines.filter(l => l.kind === '장비').map(l => String(l.what || '').split(' (')[0].split(' ')[0])]);
+      const etc = uniq(r.lines.filter(l => l.kind !== '장비').map(l => String(l.what || '').split(' ')[0]));
+      r.trade = [...eqK, ...etc].slice(0, 4).join(' · ');
+    }
+  }
   return B;
 }
 const isManager = () => !isHQ() && !isExec();
@@ -478,17 +491,65 @@ function vendorCard(ro) {
   const none = el('div', { class: 'sub', hidden: true }, '찾는 업체가 없습니다.');
   const filt = () => { const q = st.q.trim().toLowerCase(); let n = 0; for (const tr of rows) { tr.hidden = !!q && !tr.dataset.q.includes(q); if (!tr.hidden) n++; } none.hidden = n > 0 || !rows.length; };
   filt();
+  // 미등록 업체 일괄 등록 — 기본정보(연락처·주력 공종·품목)가 원본 거래 기록에서 확인되는 업체만 등록하고, 없는 곳은 미등록으로 따로 남긴다.
+  const unreg = B.filter(r => !r.id);
+  const unregInfo = unreg.filter(r => r.phone || r.trade);
+  const unregPlain = unreg.length - unregInfo.length;
   return el('section', { class: 'card', id: 'ven-card' }, el('details', { open: st.venOpen || null, ontoggle: e => { st.venOpen = e.target.open; } },
     el('summary', null, '거래처 명부 (' + B.length + '곳' + (B.length > nReg ? ' · 미등록 ' + (B.length - nReg) + '곳' : '') + ')' + (ro ? '' : ' · 등록')),
     el('div', { class: 'col', style: 'gap:10px;padding-top:8px' },
       el('div', { class: 'sub' }, '한 번 등록하거나 거래한 업체는 모든 현장의 외주 계약·자재비·안전관리비·장비 입력에서 이름 몇 글자로 불러올 수 있습니다. 행을 누르면 현장별 거래 이력이 나옵니다 (본사만 보임).'),
-      ro ? null : el('div', { class: 'row' }, fieldRow(f)),
-      ro ? null : el('div', { class: 'row' }, el('button', { type: 'button', class: 'btn dark', id: 'ven-save', onclick: e => {
+      ro ? null : el('div', { class: 'row', style: 'align-items:center;gap:8px 12px' }, fieldRow(f)),
+      ro ? null : el('div', { class: 'row', style: 'align-items:center;gap:8px 12px' }, el('button', { type: 'button', class: 'btn dark', id: 'ven-save', onclick: e => {
         if (!f.name.value.trim()) { flash('상호를 적어 주세요.', 'warn'); f.name.focus(); return; }
         if (badBiz(f.biz_no)) return;
         const row = vendorRow(valuesOf(f));
         run(e.target, () => insertRow('vendors', row), row.name + '을(를) 거래처로 등록했습니다.', () => { S.sub.ven = {}; render(); });
-      } }, '거래처 저장')),
+      } }, '거래처 저장'),
+        unregInfo.length ? el('button', { type: 'button', class: 'btn pri', id: 'ven-bulk-open', onclick: () => openBulkVendor(unregInfo) }, '기본정보 있는 미등록 일괄 등록 (' + unregInfo.length + '곳)') : null,
+        unreg.length ? el('span', { class: 'ksub', id: 'ven-bulk-note' }, '기본정보(연락처·주력 공종·품목)가 확인되는 ' + unregInfo.length + '곳은 일괄 등록 가능 · 확인되는 기본정보가 없는 ' + unregPlain + '곳은 미등록으로 따로 둡니다.') : null),
       B.length ? el('label', { class: 'f', style: 'flex:none' }, '명부 검색', el('input', { id: 'ven-q', type: 'search', placeholder: '상호·사업자번호·공종으로 검색', value: st.q, oninput: e => { st.q = e.target.value; filt(); } })) : null,
       B.length ? table(['상호', '구분', '사업자번호', '연락처', '주력 공종·품목', '거래 현장', '거래금액', '최근 거래', ''], rows, null, [5, 6]) : el('div', { class: 'empty' }, '등록된 거래처가 없습니다.'), none)));
+}
+
+// 미등록 업체 일괄 등록 — 기본정보(연락처·주력 공종·품목)가 원본 거래 기록에서 확인되는 곳만 기본값으로 채워 한 번에 등록한다.
+// 기본정보가 없는 업체는 이 목록에 넣지 않고 '명부 미등록'으로 따로 둔다 (임의로 채우지 않음).
+function openBulkVendor(list) {
+  const rows = list.map(r => ({
+    r,
+    name: el('input', { value: r.name || '', 'aria-label': r.name + ' 상호', style: 'min-width:150px' }),
+    biz_no: el('input', { value: bizFmt(r.biz_no) || '', inputmode: 'numeric', 'aria-label': r.name + ' 사업자등록번호', style: 'min-width:110px' }),
+    ceo: el('input', { value: r.ceo || '', 'aria-label': r.name + ' 대표자', style: 'min-width:80px' }),
+    phone: el('input', { value: r.phone || '', inputmode: 'tel', 'aria-label': r.name + ' 연락처', style: 'min-width:120px' }),
+    trade: el('input', { value: r.trade || '', 'aria-label': r.name + ' 주력 공종·품목', style: 'min-width:140px' }),
+  }));
+  const status = el('div', { class: 'note', id: 'ven-bulk-status' },
+    '원본(장비 명부·자재/외주/안전관리비 거래 기록)에서 확인되는 값만 기본값으로 채웠습니다. 확인되지 않은 칸은 빈칸이며 그대로 등록됩니다. 틀린 값이 있으면 등록 전에 고쳐 주세요.');
+  const saveBtn = el('button', { type: 'button', class: 'btn pri', id: 'ven-bulk-save' }, '미등록 ' + rows.length + '곳 일괄 등록');
+  saveBtn.addEventListener('click', async () => {
+    saveBtn.disabled = true; saveBtn.textContent = '등록 중…';
+    let ok = 0; const fail = [];
+    for (const x of rows) {
+      const name = x.name.value.trim();
+      if (!name) continue;
+      const d = digits(x.biz_no.value);
+      if (d && d.length !== 10) { fail.push(name + ' (사업자번호 10자리 아님)'); continue; }
+      const res = await insertRow('vendors', {
+        company_id: S.company.id, name, biz_no: d || null,
+        ceo: x.ceo.value.trim() || null, phone: x.phone.value.trim() || null, trade: x.trade.value.trim() || null,
+      });
+      if (res.ok) ok++; else fail.push(name + ' (' + res.message + ')');
+    }
+    flash(ok + '곳을 거래처 명부에 등록했습니다.' + (fail.length ? ' 실패 ' + fail.length + '곳: ' + fail.slice(0, 3).join(', ') : ''),
+      fail.length ? 'warn' : 'ok');
+    closeModal();
+    await reloadNow();
+  });
+  const body = el('div', { class: 'col', style: 'gap:10px' },
+    el('div', { class: 'sub' }, '거래 기록에서 연락처·주력 공종·품목이 확인되는 미등록 업체 ' + rows.length + '곳을 거래처 명부(vendors)에 한 번에 등록합니다. 기본정보가 없는 업체는 목록에서 빼고 미등록으로 따로 둡니다.'),
+    status,
+    table(['상호', '사업자등록번호', '대표자', '연락처', '주력 공종·품목'],
+      rows.map(x => el('tr', null, td(x.name), td(x.biz_no), td(x.ceo), td(x.phone), td(x.trade)))));
+  openModal('기본정보 있는 미등록 업체 일괄 등록 (' + rows.length + '곳)', body,
+    [el('button', { type: 'button', class: 'btn', onclick: closeModal }, '취소'), saveBtn]);
 }

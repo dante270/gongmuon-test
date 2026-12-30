@@ -23,9 +23,9 @@ export function viewReceipt() {
   const wrap = col();
 
   wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 300px' }, el('h1', { text: '영수증' }),
+    el('div', { style: 'flex:1 1 100%; min-width:0' }, el('h1', { text: '영수증' }),
       el('div', { class: 'sub' }, '거래명세서·영수증·계약서를 사진으로 남기고, 품목·단가를 눈으로 확인한 뒤 [실행예산에 반영]을 누릅니다. 실행예산 단가를 넘는 품목은 그 자리에서 경고합니다.')),
-    el('label', { class: 'f', style: 'flex:0 1 320px' }, '현장',
+    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'rc-site', onchange: e => { S.receipt.site = e.target.value; S.receipt.form = null; render(); } },
         sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))));
 
