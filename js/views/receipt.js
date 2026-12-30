@@ -221,7 +221,7 @@ export function viewReceipt() {
   const expCard = el('section', { class: 'card', id: 'rc-expense' }, el('h2', null, '현장 경비 영수증 (식대·소모품)'),
     el('div', { class: 'sub' }, '작업일보가 있는 날의 현장 경비를 영수증 사진과 함께 올립니다. 본사가 [확인] 탭에서 확정·반려합니다. (경비 집행에 반영)'));
   if (ro) expCard.append(el('div', { class: 'sub', style: 'margin-top:6px' }, '현장 경비 영수증 등록은 현장소장·본사가 합니다. 아래는 최근 등록 현황입니다.'));
-  else if (!siteLogs.length) expCard.append(el('div', { class: 'empty' }, '작업일보가 있는 날이 없습니다 — [일보] 탭에서 먼저 일보를 저장하세요.'));
+  else if (!siteLogs.length) expCard.append(el('div', { class: 'empty' }, '작업일보가 있는 날이 없습니다 — [현장일보] 탭에서 먼저 현장일보를 저장하세요.'));
   else {
     const exDate = el('select', { id: 'rx-date' }, siteLogs.map(l => el('option', { value: l.log_date }, dl(l.log_date) + ' · ' + (l.work || '작업일보'))));
     const exCat = el('select', { id: 'rx-cat' }, EXP_CATS.map(c => el('option', { value: c }, c)));

@@ -43,6 +43,7 @@ export const ROLE_TABS = {
   hq: HQ_TABS,
   manager: [
     ['daily', '현장일보', '일보'],
+    ['contracts', '계약', '계약'],
     ['receipt', '경비·영수증', '영수증'],
     ['safety', '안전관리비', '안전비'],
     ['bill', '기성·외주·추가공사', '기성'],
@@ -51,6 +52,9 @@ export const ROLE_TABS = {
 
 // 탭별 하위 시트 (메뉴명 통일: 현장 · 원도급 등록 / 노무 등록 · 근로계약 / 장비 등록 · 임대차계약 / 외주(협력업체) · 도급계약)
 export const CONTRACT_SHEETS = [['site', '현장 · 원도급 등록'], ['labor', '노무 등록 · 근로계약'], ['equip', '장비 등록 · 임대차계약'], ['sub', '외주(협력업체) · 도급계약']];
+// 현장소장(manager)은 본인 배정 현장 기준으로 「노무 등록 · 근로계약」과 「장비 등록 · 임대차계약」만 연다.
+// (현장 · 원도급 등록과 외주(협력업체) · 도급계약은 본사 전용으로 유지)
+export const CONTRACT_MGR_SHEETS = [['labor', '노무 등록 · 근로계약'], ['equip', '장비 등록 · 임대차계약']];
 export const DOC_SHEETS = [['docs', '근로계약 · 마감 · 사진대지'], ['labor', '노무비 · 장비 집계'], ['report', '신고 자료'], ['ledger', '경리 내보내기']];
 const BILL_HQ = [['budget', '실행예산 대비표'], ['sub', '외주 · 도급 · 지급'], ['cost', '현장 원가 · 추가공사']];
 const BILL_MGR = [['sub', '외주 계약 현황'], ['cost', '현장 원가'], ['budget', '실행예산 안내']];
@@ -62,7 +66,7 @@ export const roleTabs = () => ROLE_TABS[myRole()] || ROLE_TABS.hq;
 export const allowedTab = t => roleTabs().some(x => x[0] === t) || (isHQ() && t === 'ceo');   // 본사는 대표 경영 현황을 미리보기로 열 수 있다 (탭에는 안 보임)
 export const tabSheets = t => {
   const role = myRole();
-  if (t === 'contracts') return role === 'hq' ? CONTRACT_SHEETS : [];
+  if (t === 'contracts') return role === 'hq' ? CONTRACT_SHEETS : role === 'manager' ? CONTRACT_MGR_SHEETS : [];
   if (t === 'docs') return role === 'hq' ? DOC_SHEETS : [];
   if (t === 'bill') return role === 'hq' ? BILL_HQ : BILL_MGR;
   return [];

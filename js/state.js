@@ -34,7 +34,7 @@ export const emptyLedger = () => ({ site: '', from: '', to: '' });
 export const emptyDbSearch = () => ({ w: '', e: '' });
 
 // v2.1 — 일보 초안 / 영수증 입력 / 기성 / 서류 상태
-export const emptyDaily = () => ({ site: '', date: today(), draft: null, draftFor: '', dirty: false, modal: null });
+export const emptyDaily = () => ({ site: '', date: today(), draft: null, draftFor: '', dirty: false, modal: null, showAllW: false, showAllE: false });
 export const emptyReceipt = () => ({ site: '', form: null, editing: null, scan: null });
 export const emptyBill = () => ({ site: '', draft: false, budgetEdit: false, item: {} });
 export const emptyDocs = () => ({ site: '', month: today().slice(0, 7), preview: null, contractOpen: false, bundleReady: false, sheetOpen: false });

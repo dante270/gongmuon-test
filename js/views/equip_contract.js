@@ -185,7 +185,8 @@ export function openEquipContractModal(eqId) {
   };
 
   const acts = [el('button', { type: 'button', class: 'btn pri sm', id: 'eq-doc-print', onclick: doPrint }, '인쇄 / PDF 저장')];
-  if (!ro && isHQ() && basis === '월대' && rate > 0) {
+  // 월대 임대차 저장 — 대표(보기 전용)만 막고, 본사·현장소장(배정 현장 기준)은 저장할 수 있다
+  if (!ro && basis === '월대' && rate > 0) {
     acts.push(el('button', { type: 'button', class: 'btn dark sm', id: 'eq-doc-save', onclick: async ev => {
       ev.target.disabled = true;
       const dup = (S.data.rentals || []).some(r => live(r) && r.equipment_id === cur.id && r.start_date === s0);
