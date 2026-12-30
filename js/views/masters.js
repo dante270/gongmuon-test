@@ -1,13 +1,14 @@
 // 명부·현장 관리 탭 — 현장 등록(Starter 한도 안내)·소장 초대/배정·근로자/장비 명부
-import { S } from '../state.js?v=20261230-5';
-import { sb, errorText } from '../client.js?v=20261230-5';
-import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-5';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261230-5';
-import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261230-5';
-import { createWorker, createEquipment, updateRow } from '../data.js?v=20261230-5';
-import { venIn } from './subcon.js?v=20261230-5';
-import { openEquipContractModal } from './equip_contract.js?v=20261230-5';
-import { render, reloadNow } from '../shell.js?v=20261230-5';
+import { S } from '../state.js?v=20261230-6';
+import { sb, errorText } from '../client.js?v=20261230-6';
+import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-6';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261230-6';
+import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261230-6';
+import { createWorker, createEquipment, updateRow } from '../data.js?v=20261230-6';
+import { venIn } from './subcon.js?v=20261230-6';
+import { openEquipContractModal } from './equip_contract.js?v=20261230-6';
+import { openContractModal } from './contracts.js?v=20261230-6';
+import { render, reloadNow } from '../shell.js?v=20261230-6';
 
 export function viewMasters() {
   if (!isHQ() && !isExec() && S.masters.sub === 'sites') S.masters.sub = 'workers';
@@ -322,7 +323,13 @@ export function viewWorkers() {
     phone: el('input', { id: 'wk-phone', placeholder: '010-0000-0000', inputmode: 'tel' }),
     birth: el('input', { id: 'wk-birth', type: 'date' }),
   };
-  const addBtn = el('button', { type: 'button', class: 'btn pri', id: 'wk-add', onclick: async () => {
+  let regBusy = false;
+  const siteNameOf = id => { const s = (allSites().find(x => x.id === id) || mySites().find(x => x.id === id) || {}); return s.name || ''; };
+  const addBtn = el('button', { type: 'button', class: 'btn', id: 'wk-add' }, '근로자 등록');
+  const addContractBtn = el('button', { type: 'button', class: 'btn pri', id: 'wk-add-contract', title: '등록한 근로자를 그 현장·이 달 근로계약서 작성 폼에 바로 불러옵니다' }, '등록 후 바로 근로계약서 작성');
+  // v=20261230-6 — 근로자 등록과 해당 현장 근로계약서 작성을 한 번에 (원스톱)
+  const registerWorker = async thenContract => {
+    if (regBusy) return;
     const name = f.name.value.trim();
     if (!name) { flash('근로자 이름을 입력해 주세요.', 'warn'); f.name.focus(); return; }
     const siteId = siteOpt.value || '';
@@ -336,44 +343,59 @@ export function viewWorkers() {
       site_id: siteId || null,
     };
     if (!isHQ()) { payload.from_site = siteId; payload.from_by = who(); }
-    addBtn.disabled = true; addBtn.textContent = '등록 중…';
+    regBusy = true;
+    addBtn.disabled = true; addContractBtn.disabled = true;
+    const pressed = thenContract ? addContractBtn : addBtn;
+    const label0 = pressed.textContent;
+    pressed.textContent = '등록 중…';
     const res = await createWorker(payload);
-    addBtn.disabled = false; addBtn.textContent = '근로자 등록';
+    regBusy = false;
+    addBtn.disabled = false; addContractBtn.disabled = false; pressed.textContent = label0;
     if (!res.ok) { flash('근로자를 등록하지 못했습니다: ' + res.message, 'bad'); return; }
-    flash(name + ' 님을 근로자 명부에 등록했습니다.');
+    flash(name + ' 님을 근로자 명부에 등록했습니다.' + (thenContract ? ' 이어서 ' + (siteNameOf(siteId) || '현장') + ' 근로계약서를 작성합니다.' : ''));
     await reloadNow();
-  } }, '근로자 등록');
+    if (thenContract) {
+      const created = (S.data.workers || []).find(w => w.id === res.id)
+        || Object.assign({ id: res.id || ('new-' + Date.now()), active: true, addr: null, bank: null, acct: null, holder: null }, payload);
+      const month = today().slice(0, 7);
+      openContractModal(created, month, siteId || created.site_id || '', null);
+    }
+  };
+  addBtn.addEventListener('click', () => registerWorker(false));
+  addContractBtn.addEventListener('click', () => registerWorker(true));
 
   // 대표 · 보기 전용 — 근로자 등록 폼은 숨김
   if (!isExec()) box.append(el('section', { class: 'card' },
     el('h2', null, '근로자 등록'),
-    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, (isHQ() || isExec())
+    el('div', { class: 'sub', style: 'margin:-4px 0 8px' }, ((isHQ() || isExec())
       ? '회사 공용 근로자 명부입니다. 여기서 등록한 근로자는 모든 현장의 출역 입력에서 고를 수 있습니다.'
-      : '현장소장이 등록하는 근로자는 [등록 현장]에 연결되어 본사 확인 대상이 됩니다(현장 신규 등록).'),
+      : '현장소장이 등록하는 근로자는 [등록 현장]에 연결되어 본사 확인 대상이 됩니다(현장 신규 등록).') + ' 등록과 동시에 그 현장 근로계약서까지 쓰려면 [등록 후 바로 근로계약서 작성]을 누르세요.'),
     el('div', { class: 'row' },
       el('label', { class: 'f' }, '이름 *', f.name), el('label', { class: 'f' }, '직종', f.job), el('label', { class: 'f' }, '소속 구분', f.pay_type),
       el('label', { class: 'f' }, '소속(사무소·업체명)', f.org)),
     el('div', { class: 'row' },
       el('label', { class: 'f' }, '기본 일당 (원)', f.wage), el('label', { class: 'f' }, '연락처', f.phone), el('label', { class: 'f' }, '생년월일', f.birth),
       el('label', { class: 'f' }, isHQ() ? '주 현장 (선택)' : '등록 현장 *', siteOpt)),
-    el('div', { class: 'row', style: 'margin-top:8px' }, addBtn)));
+    el('div', { class: 'row', style: 'margin-top:8px' }, addBtn, addContractBtn)));
 
   const workers = S.data.workers || [];
-  const card = el('section', { class: 'card flat' },
-    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '근로자 명부 (' + workers.length + '명)'),
-      (isHQ() || isExec()) ? null : el('div', { class: 'sub' }, '연락처는 내 현장에 소속되거나 출역한 근로자만 보입니다.')));
+  const card = el('section', { class: 'card flat', id: 'wk-roster-card' },
+    el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '근로자 명부 (' + workers.length + '명) · 회사 전체'),
+      el('div', { class: 'sub' }, '회사 전체 명부는 기본으로 접혀 있습니다 — 아래 [근로계약서] 목록은 선택한 현장에 배정·출역·계약 이력이 있는 인원만 먼저 보여 줍니다.' + ((isHQ() || isExec()) ? '' : ' 연락처는 내 현장에 소속되거나 출역한 근로자만 보입니다.'))));
   if (!workers.length) card.append(el('div', { class: 'empty' }, '등록된 근로자가 없습니다.'));
-  else card.append(table(['이름', '직종', '구분', '소속', '일당', '연락처', '등록 경로', ''], workers.map(w => el('tr', null,
-    td(el('b', null, w.name)), td(w.job || '—'), td(w.pay_type), td(w.org || '—'), td(num(w.wage), 'n'), td(w.phone || '—'),
-    td(w.from_site ? chips([['warn', '현장 신규 등록']]) : '본사'),
-    td(isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': w.name + ' 삭제', onclick: async () => {
-      if (!window.confirm(w.name + ' 님을 근로자 명부에서 지울까요?')) return;
-      const { data, error } = await sb.from('workers').delete().eq('id', w.id).select('id');
-      if (error) { flash('지우지 못했습니다: ' + errorText(error), 'bad'); return; }
-      if (!data || !data.length) { flash('지울 권한이 없습니다.', 'bad'); return; }
-      flash(w.name + ' 님을 명부에서 지웠습니다.');
-      await reloadNow();
-    } }, '삭제') : '')))));
+  else card.append(el('details', { id: 'wk-roster-all' },
+    el('summary', null, '회사 전체 근로자 명부 보기 (' + workers.length + '명)'),
+    table(['이름', '직종', '구분', '소속', '일당', '연락처', '등록 경로', ''], workers.map(w => el('tr', null,
+      td(el('b', null, w.name)), td(w.job || '—'), td(w.pay_type), td(w.org || '—'), td(num(w.wage), 'n'), td(w.phone || '—'),
+      td(w.from_site ? chips([['warn', '현장 신규 등록']]) : '본사'),
+      td(isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': w.name + ' 삭제', onclick: async () => {
+        if (!window.confirm(w.name + ' 님을 근로자 명부에서 지울까요?')) return;
+        const { data, error } = await sb.from('workers').delete().eq('id', w.id).select('id');
+        if (error) { flash('지우지 못했습니다: ' + errorText(error), 'bad'); return; }
+        if (!data || !data.length) { flash('지울 권한이 없습니다.', 'bad'); return; }
+        flash(w.name + ' 님을 명부에서 지웠습니다.');
+        await reloadNow();
+      } }, '삭제') : ''))))));
   box.append(card);
   return box;
 }

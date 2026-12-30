@@ -1,15 +1,15 @@
-// 건설기계 임대차계약서 (v4.6 2차 · 2026-12-30) — 계약 관리 → 장비임대 계약
+// 건설기계 임대차계약서 (v4.6 2차 · 2026-12-30) — 계약 관리 → 장비계약
 //   · 사업주(임차인) 5개 정보(S.company): 상호 · 대표자 · 사업자등록번호 · 연락처 · 주소 자동 채움
 //   · 장비(임대인): 장비명·규격·등록번호·업체명·사업자번호·대표·연락처·운전형태(drive)·운전원·일대/월대 단가 자동 채움
 //   · 현장·임대 기간·일대/월대·임대료·지급 조건·유류비/운반비 부담 주체 입력 → 깔끔한 문서 카드 → [인쇄 / PDF 저장]
 //   · DB 스키마 변경 없음 — 인쇄·PDF 용 문서. (본사가 원하면 월대는 기존 equipment_rentals 에 안전하게 저장)
 //   · 대표(exec, 보기 전용)는 입력 잠금 + 열람·인쇄만 허용 (작성·저장 버튼 숨김)
-import { S } from '../state.js?v=20261230-5';
-import { el, col, dshort, dlabel, today, won, num, moneyInput, flash, openModal, closeModal, dlabel as dl, deliveryButtons } from '../util.js?v=20261230-5';
-import { isHQ, isExec, allSites, mySites, siteById, siteName } from '../derive.js?v=20261230-5';
-import { live } from '../cost.js?v=20261230-5';
-import { insertRow } from '../data.js?v=20261230-5';
-import { render, reloadNow } from '../shell.js?v=20261230-5';
+import { S } from '../state.js?v=20261230-6';
+import { el, col, dshort, dlabel, today, won, num, moneyInput, flash, openModal, closeModal, dlabel as dl, deliveryButtons } from '../util.js?v=20261230-6';
+import { isHQ, isExec, allSites, mySites, siteById, siteName } from '../derive.js?v=20261230-6';
+import { live } from '../cost.js?v=20261230-6';
+import { insertRow } from '../data.js?v=20261230-6';
+import { render, reloadNow } from '../shell.js?v=20261230-6';
 
 const BASIS = ['일대', '월대'];
 const BURDEN = ['임차인', '임대인'];
@@ -88,12 +88,53 @@ export function equipContractCard(sites) {
   const memoInp = el('input', { id: 'eqc-memo', placeholder: '예: 유류 별도 · 현장 내 운반 포함', value: F.memo || '', disabled: ro || null, 'aria-label': '비고', oninput: e => { touch(); F.memo = e.target.value; } });
   const dateInp = el('input', { id: 'eqc-date', type: 'date', value: F.date || today(), disabled: ro || null, onchange: e => { touch(); F.date = e.target.value; } });
 
+  // v=20261230-6 — 회사 DB 장비 기본데이터(종류·규격·차량번호·업체·운전원·연락처·단가) 검색 → 불러오기 → 작성 폼 자동 채움
+  function openEquipSearch() {
+    const res = el('div', { class: 'dbres', id: 'eqc-res' });
+    const nrm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+    const dig = s => String(s || '').replace(/\D/g, '');
+    const inp = el('input', { id: 'eqc-q', type: 'search', placeholder: '장비 종류·규격 · 업체명 · 차량번호 · 운전원 · 전화번호', 'aria-label': '회사 DB 장비 검색', oninput: e => draw(e.target.value) });
+    const LIMIT = 20;
+    const match = (q, x) => { const hay = nrm([x.kind, x.spec, x.reg_no, x.vendor, x.op_name, x.op_phone, x.drive, x.biz_no].join(' ')); if (hay.includes(q)) return true; const qd = dig(q); return qd.length >= 2 && (dig(x.op_phone).includes(qd) || dig(x.reg_no).includes(qd)); };
+    function draw(raw) {
+      const q = nrm(raw);
+      if (!q) { res.replaceChildren(el('div', { class: 'ksub' }, '장비 종류·규격·업체명·차량번호·운전원(연락처)으로 검색하면 회사 DB 장비가 나옵니다 — [불러오기]를 누르면 업체·운전원·단가가 계약서 작성 폼에 자동으로 채워집니다.')); return; }
+      const all = eqs.filter(x => match(q, x));
+      if (!all.length) { res.replaceChildren(el('div', { class: 'ksub', id: 'eqc-res-empty' }, '검색어와 맞는 장비가 회사 DB에 없습니다.')); return; }
+      res.replaceChildren(el('div', { class: 'ksub', id: 'eqc-res-count' }, '검색 결과 ' + all.length + '대' + (all.length > LIMIT ? ' 중 상위 ' + LIMIT + '대 표시 — 검색어를 좁혀 보세요.' : '')),
+        ...all.slice(0, LIMIT).map(x => {
+          const basis = x.monthly ? '월대' : '일대';
+          const meta = [x.vendor || '업체 미입력', x.reg_no || '번호 없음', x.drive || '', x.op_name ? '운전원 ' + x.op_name + (x.op_phone ? ' ' + x.op_phone : '') : '', basis + ' ' + num(rateOf(x, basis))].filter(Boolean).join(' · ');
+          return el('div', { class: 'dbrow', 'data-eqc-eq': x.id },
+            el('div', { class: 'dbmain' }, el('b', null, eqName(x)), ' ', el('span', { class: 'ksub dbmeta' }, meta)),
+            x.id === cur.id ? el('span', { class: 'chip ok' }, '지금 선택됨') : null,
+            el('button', { type: 'button', class: 'btn sm pri', id: 'eqc-load-' + x.id, 'data-eqc-load': x.id, onclick: () => load(x) }, '불러오기'));
+        }));
+    }
+    function load(q) {
+      const prev = F;
+      S.eqc = Object.assign(defaultsFor(q, sites, {}), { fuel: prev.fuel, freight: prev.freight, payday: prev.payday, memo: prev.memo, date: prev.date });
+      closeModal();
+      render();
+      flash(eqName(q) + ' 기본정보를 불러왔습니다 — 업체·운전원·단가가 자동으로 채워졌습니다. 현장·기간·바뀐 단가만 확인하세요.');
+    }
+    openModal('🔍 장비 검색·불러오기 (회사 DB)', el('div', { class: 'col', style: 'gap:8px' },
+      el('div', { class: 'sub' }, '회사 DB에 저장된 장비 기본정보(종류·규격·차량번호·업체·운전원·연락처·단가)를 검색해 건설기계 임대차계약서 작성 폼에 자동으로 채웁니다. 현장·임대 기간·바뀐 단가만 고치세요.'),
+      el('label', { class: 'f' }, '검색어', inp), res),
+      [el('button', { type: 'button', class: 'btn', id: 'eqc-q-close', onclick: closeModal }, '닫기')]);
+    draw('');
+    setTimeout(() => inp.focus(), 30);
+  }
+
   const auto = el('div', { class: 'eqc-auto', id: 'eqc-auto' },
     el('div', null, el('b', null, '임차인 (사업주) — 자동 입력'), el('span', { class: 'ksub' }, ' ' + [co.name, co.ceo_name ? '대표 ' + co.ceo_name : '', co.biz_no ? '사업자등록번호 ' + co.biz_no : '', co.phone ? '연락처 ' + co.phone : '', co.address].filter(Boolean).join(' · '))),
     el('div', null, el('b', null, '임대인 (장비업체) — 자동 입력'), el('span', { class: 'ksub' }, ' ' + [cur.vendor || '업체 미입력', cur.biz_no ? '사업자등록번호 ' + cur.biz_no : '', cur.ceo ? '대표 ' + cur.ceo : '', cur.vphone ? '연락처 ' + cur.vphone : ''].filter(Boolean).join(' · '))),
     el('div', null, el('b', null, '건설기계'), el('span', { class: 'ksub' }, ' ' + [eqName(cur), cur.reg_no ? '등록번호 ' + cur.reg_no : '', cur.drive ? '운전형태 ' + cur.drive : '', cur.op_name ? '운전원 ' + cur.op_name : ''].filter(Boolean).join(' · '))));
 
-  wrap.append(auto,
+  wrap.append(el('div', { class: 'row', style: 'margin:0 0 4px;gap:8px;align-items:center' },
+      el('span', { class: 'ksub', id: 'eqc-load-hint', style: 'flex:1 1 240px;min-width:0' }, '검색·불러오기: 장비 종류·차량번호·업체·운전원으로 찾아 [불러오기] 한 번이면 차량번호·업체·운전원·단가가 작성 폼에 자동으로 들어옵니다. 현장·기간·바뀐 단가만 고치세요.'),
+      el('button', { type: 'button', class: 'btn sm pri', id: 'eqc-search', onclick: openEquipSearch }, '🔍 장비 검색·불러오기')),
+    auto,
     el('div', { class: 'row' },
       el('label', { class: 'f', style: 'flex:2 1 260px' }, '장비 (임대인)', eqSel),
       el('label', { class: 'f', style: 'flex:2 1 220px' }, '사용 현장', siteSel),

@@ -3,11 +3,11 @@
 //   · 공급가 · VAT(10% 원미만 절사 Math.floor(supply * 0.1)) · 합계 3열. 노무(직영·일용 일당)는 비과세 → VAT 0원.
 //   · 미지급금은 공급가 기준(부가세 별도) — 대표 경영 현황의 미지급금과 같은 기준.
 //   · 지급 기록은 cost_payments(노무·장비 월별 / 자재·안전·경비 건별)와 sub_payments(외주 계약별)를 쓴다.
-import { S } from './state.js?v=20261230-5';
-import { today, vatOf, pad, monthEnd, nextMonth, venKey, downloadCsv, downloadExcel, fg, num, dshort } from './util.js?v=20261230-5';
-import { live, rentAmt } from './cost.js?v=20261230-5';
-import { siteName } from './derive.js?v=20261230-5';
-import { LEDGER_HEAD } from './config.js?v=20261230-5';
+import { S } from './state.js?v=20261230-6';
+import { today, vatOf, pad, monthEnd, nextMonth, venKey, downloadCsv, downloadExcel, fg, num, dshort } from './util.js?v=20261230-6';
+import { live, rentAmt } from './cost.js?v=20261230-6';
+import { siteName } from './derive.js?v=20261230-6';
+import { LEDGER_HEAD } from './config.js?v=20261230-6';
 
 const LOG_ST = { entered: '확인 대기', returned: '수정 요청', confirmed: '확정' };
 

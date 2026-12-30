@@ -1,5 +1,5 @@
 // 앱 전역 상태 (단일 인스턴스)
-import { today } from './util.js?v=20261230-5';
+import { today } from './util.js?v=20261230-6';
 
 export const emptyData = () => ({
   sites: [],
@@ -13,6 +13,7 @@ export const emptyData = () => ({
   receipts: [],
   safetyItems: [],
   laborContracts: [],
+  laborExemptions: [],                                         // v=20261230-6 — 과거분 예외(미작성 경고 제외): (근로자 × 현장 × 월) 별도 표 · labor_contracts.status='legacy_exempt' 행도 하위호환으로 인식
   vendors: [], subs: [], subChanges: [], subClaims: [], subPays: [], subFiles: [],  // 거래처·외주 계약 (본사·대표)
   subSum: [],                                                   // 소장용: 업체별 계약금액·지급액만
   materials: [], extraWorks: [], rentals: [], costPays: [], costDues: [],           // 현장 원가 (본사·대표. 소장은 담당 현장 rentals 만)
@@ -48,7 +49,7 @@ export const S = {
   ready: false,
   tab: 'daily',
   execMode: 'exec',                                             // 대표(exec) 보기 모드: 'exec' 대표 | 'hq' 본사 | 'manager' 현장소장 (모두 보기 전용)
-  eqc: null,                                                    // 건설기계 임대차계약서 작성 폼 (계약 관리 → 장비임대 계약)
+  eqc: null,                                                    // 건설기계 임대차계약서 작성 폼 (계약 관리 → 장비계약)
   // 화면별 입력 상태
   csite: '',                                                    // 확인 탭 현장 필터
   ceoM: '',                                                     // 대표 요약 · 월별 투입비 검색월
@@ -59,7 +60,8 @@ export const S = {
   sheet: emptySheets(),
   ledger: emptyLedger(),
   dbSearch: emptyDbSearch(),
-  labor: { month: today().slice(0, 7), site: '', cs: '' },
+  // v=20261230-6 — 근로계약 화면: 현장 관련 인원만 기본 표시(showAllW=회사 전체 명부 펼침), extra=회사 DB에서 검색·불러온 인원(현장별)
+  labor: { month: today().slice(0, 7), site: '', cs: '', showAllW: false, extra: {} },
   gongmu: { site: '', tab: 'safe' },
   sub: emptySub(),
   cost: emptyCost(),

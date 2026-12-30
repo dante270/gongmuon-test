@@ -2,12 +2,12 @@
 //   · 사진을 올리면 품목·수량·단가를 사용자가 눈으로 확인·입력한다 (자동 추출 OCR 은 아직 없음 — 지어내지 않는다).
 //   · [문서 저장] = 확인 중(review) → 사용자가 확인한 뒤 [실행예산에 반영] 을 눌러야만 집행에 들어간다 (무단 자동 반영 금지).
 //   · 반영은 서버 RPC(reflect_receipt_doc): 자재비 → materials, 외주비 → 외주 계약 + 확정 기성. 본사 승인은 확인 탭.
-import { S } from '../state.js?v=20261230-5';
-import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js?v=20261230-5';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js?v=20261230-5';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate } from '../derive.js?v=20261230-5';
-import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js?v=20261230-5';
-import { render, reloadNow } from '../shell.js?v=20261230-5';
+import { S } from '../state.js?v=20261230-6';
+import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js?v=20261230-6';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js?v=20261230-6';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate } from '../derive.js?v=20261230-6';
+import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js?v=20261230-6';
+import { render, reloadNow } from '../shell.js?v=20261230-6';
 
 const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 
@@ -223,7 +223,7 @@ export function viewReceipt() {
   if (ro) expCard.append(el('div', { class: 'sub', style: 'margin-top:6px' }, '현장 경비 영수증 등록은 현장소장·본사가 합니다. 아래는 최근 등록 현황입니다.'));
   else if (!siteLogs.length) expCard.append(el('div', { class: 'empty' }, '작업일보가 있는 날이 없습니다 — [현장일보] 탭에서 먼저 현장일보를 저장하세요.'));
   else {
-    const exDate = el('select', { id: 'rx-date' }, siteLogs.map(l => el('option', { value: l.log_date }, dl(l.log_date) + ' · ' + (l.work || '작업일보'))));
+    const exDate = el('select', { id: 'rx-date' }, siteLogs.map(l => el('option', { value: l.log_date }, dl(l.log_date) + ' · ' + (String(l.work || '').split('\n')[0].slice(0, 40) || '작업일보'))));
     const exCat = el('select', { id: 'rx-cat' }, EXP_CATS.map(c => el('option', { value: c }, c)));
     const exAmt = moneyInput({ id: 'rx-amt', placeholder: '예: 84,000' });
     const exPay = el('select', { id: 'rx-pay' }, EXP_PAYS.map(p => el('option', { value: p }, p)));

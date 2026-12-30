@@ -1,12 +1,17 @@
 // 일용근로자 근로계약서 — 근로기준법 §17(근로조건 명시·서면 교부)·§48(임금명세서)·§55(주휴일)·§56(연장·야간·휴일 가산)·§60(연차유급휴가)
 // 2026-12-22 법적 보완: 주휴·연차 명시 / 일당 임금 구성·계산방법 분리(통상시급·기본급·주휴수당·최저임금 자동판정) /
 //                     서명 후 사본 인쇄·PDF 저장 + 교부 일시 기록 / 4대보험·세금 공제 안내 / 사업주·근로자 필수 기재란
-import { S } from '../state.js?v=20261230-5';
-import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today, deliveryButtons } from '../util.js?v=20261230-5';
-import { mySites, siteById, siteName, logWorkersOf, roleLabel, isExec } from '../derive.js?v=20261230-5';
-import { ratesFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET } from '../config.js?v=20261230-5';
-import { getSignedUrl, saveLaborContract, setContractDelivery } from '../data.js?v=20261230-5';
-import { render, reloadNow } from '../shell.js?v=20261230-5';
+import { S } from '../state.js?v=20261230-6';
+import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today, deliveryButtons } from '../util.js?v=20261230-6';
+import { mySites, siteById, siteName, logWorkersOf, roleLabel, isHQ, isExec, isLegacyExemptContract, signedContractOf, exemptionOf, isLegacyExempt, otherSiteSignedContract, siteLaborRoster } from '../derive.js?v=20261230-6';
+import { ratesFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET } from '../config.js?v=20261230-6';
+import { getSignedUrl, saveLaborContract, setContractDelivery, markLegacyExempt, clearLegacyExempt } from '../data.js?v=20261230-6';
+import { render, reloadNow } from '../shell.js?v=20261230-6';
+
+// 현장 주소(취업의 장소 — 근로기준법 §17 필수 명시). DB·구버전 자료에서 addr/address 둘 다 대응.
+const siteAddrOf = s => String((s && (s.addr || s.address)) || '').trim();
+const LEGACY_EXEMPT_LABEL = '과거분 예외 · 미작성 경고 제외';
+const LEGACY_EXEMPT_DEFAULT_REASON = '과거 종료분 — 서면 계약서 미확인';
 
 /* ===================== 전달 문구 (카톡·문자 — 민감정보 제외) ===================== */
 // 사업주 5개 정보: 상호 · 대표자 · 사업자등록번호 · 연락처 · 사업장 주소
@@ -137,7 +142,7 @@ const txtBlock = lines => el('div', { class: 'tdtext' }, lines.map(t => el('div'
 
 /* ===================== 서명 전: 작성 모달 ===================== */
 
-export function openContractModal(worker, month, siteId, existing) {
+export function openContractModal(worker, month, siteId, existing, opts = {}) {
   if (existing) return openSignedContract(existing);
   const ro = isExec();
   const w = worker;
@@ -145,9 +150,11 @@ export function openContractModal(worker, month, siteId, existing) {
   const defSite = siteId || w.site_id || (allSites[0] && allSites[0].id) || '';
   const sites = allSites.filter(s => s.status !== '준공' || s.id === defSite);
   // 지난 계약서 스냅샷(있으면)을 기본값으로 — 사업주 주소·근로자 생년월일/주소는 명부에 없을 수 있어 마지막 계약서 값을 이어 쓴다.
-  const prev = (S.data.laborContracts || [])
-    .filter(c => c.worker_id === w.id)
+  //  · opts.from: 타 현장에서 이미 서명한 계약서 → [기존 정보 불러와 이 현장 계약서 작성]으로 열었을 때 그 스냅샷을 쓴다.
+  const prev = opts.from || (S.data.laborContracts || [])
+    .filter(c => c.worker_id === w.id && !isLegacyExemptContract(c))
     .sort((a, b) => String(b.signed_at || b.created_at || '').localeCompare(String(a.signed_at || a.created_at || '')))[0] || null;
+  const fromOther = !!(prev && prev.site_id && prev.site_id !== defSite);
   const pe = (prev && prev.employer) || {};
   const pw = (prev && prev.worker_info) || {};
   const co = S.company || {};
@@ -164,9 +171,11 @@ export function openContractModal(worker, month, siteId, existing) {
   const wkPhone = el('input', { id: 'lc-wk-phone', class: 'lc-sm', value: w.phone || pw.phone || '', placeholder: '연락처', autocomplete: 'off', inputmode: 'tel' });
   const wkAddr = el('input', { id: 'lc-wk-addr', class: 'lc-sm', value: w.addr || pw.addr || '', placeholder: '주소', autocomplete: 'off' });
 
-  /* --- 근무 장소 · 임금 --- */
+  /* --- 근무 장소 · 종사업무 · 임금 --- */
   const siteSel = el('select', { id: 'lc-site', class: 'lc-sm' },
     sites.map(s => el('option', { value: s.id, selected: s.id === defSite }, s.name)));
+  const siteAddrNote = el('div', { class: 'fine', id: 'lc-site-addr' });
+  const jobInp = el('input', { id: 'lc-job', class: 'lc-sm', value: w.job || pw.job || '', placeholder: '종사하여야 할 업무 (예: 철근공)', autocomplete: 'off' });
   const wageInp = moneyInput({ id: 'lc-wage', class: 'lc-sm', value: (Number(w.wage) || 0) ? num(w.wage) : '', placeholder: '일당 (예: 170,000)' });
   const hoursInp = el('input', { id: 'lc-hours', class: 'lc-sm', type: 'number', step: '0.5', min: '1', max: '12', value: '8', 'aria-label': '1일 소정근로시간' });
   const weeklySel = el('select', { id: 'lc-weekly', class: 'lc-sm' },
@@ -177,17 +186,52 @@ export function openContractModal(worker, month, siteId, existing) {
 
   const bdBox = el('div', { class: 'bd', id: 'lc-breakdown' });
   const dedBox = el('div', { class: 'bd', id: 'lc-deduct' });
+  const lc17Box = el('div', { class: 'note noprint', id: 'lc17-check' });
   const calcNow = () => calcWage(unc(wageInp.value), { hours: Number(hoursInp.value) || 8, weeklyIncluded: weeklySel.value === 'inc', month });
+  // 근로기준법 §17① 필수 명시 항목 점검 (미리보기 문구)
+  function lc17State() {
+    const site = siteById(siteSel.value) || {};
+    const addr = siteAddrOf(site);
+    const c = calcNow();
+    const items = [
+      ['임금', c.w > 0 ? '' : '일당 미입력'],
+      ['소정근로시간', (Number(hoursInp.value) || 0) > 0 ? '' : '시간 미입력'],
+      ['주휴일(§55)', ''],
+      ['연차유급휴가(§60)', ''],
+      ['취업의 장소(현장명·주소)', !siteSel.value ? '현장 미선택' : (!addr ? '현장 주소 미입력' : '')],
+      ['종사하여야 할 업무', jobInp.value.trim() ? '' : '업무 미입력'],
+      ['임금 지급 방법·지급일', paydayInp.value.trim() ? '' : '지급일 미입력'],
+    ];
+    const miss = items.filter(x => x[1]).map(x => x[0] + '(' + x[1] + ')');
+    return { items, miss, addr, site };
+  }
+  function refreshChecklist() {
+    const st = lc17State();
+    siteAddrNote.className = 'fine' + (st.addr ? '' : ' lc-miss-txt');
+    siteAddrNote.textContent = '취업의 장소: ' + (st.site.name || '현장 미선택') + ' · 주소: ' + (st.addr || '미입력 — 현장 소재지를 먼저 입력해 주세요 (§17 필수)');
+    lc17Box.className = 'note noprint ' + (st.miss.length ? 'bad' : 'ok');
+    lc17Box.replaceChildren(
+      el('b', null, '근로기준법 제17조 필수 명시 항목 점검 — '),
+      el('span', { id: 'lc17-status' }, st.miss.length ? '누락 ' + st.miss.length + '항목' : '전 항목 충족 ✓'),
+      el('div', { id: 'lc17-items', style: 'margin-top:4px;line-height:1.6' }, st.items.map(([n, m]) => el('span', { class: 'chip ' + (m ? 'bad' : 'ok'), style: 'margin:0 4px 4px 0' }, (m ? '✕ ' : '✓ ') + n + (m ? ' — ' + m : '')))),
+      st.miss.length
+        ? el('div', { id: 'lc17-missing', style: 'margin-top:4px;font-weight:800' }, '누락 항목: ' + st.miss.join(', ') + ' — 모두 채워야 저장할 수 있습니다.')
+        : el('div', { id: 'lc17-missing', style: 'margin-top:4px;font-weight:800' }, '취업의 장소(현장명·주소)·종사업무·소정근로시간·임금·지급일·주휴일·연차 모두 명시되었습니다.'));
+  }
   const refreshCalc = () => {
     const c = calcNow();
     fillBox(bdBox, breakdownLines(c));
     fillBox(dedBox, contractDeductLines(c.w, c.rate).map(t => el('div', null, t)));
+    refreshChecklist();
   };
   wageInp.addEventListener('input', refreshCalc);
   wageInp.addEventListener('change', refreshCalc);
   hoursInp.addEventListener('input', refreshCalc);
   hoursInp.addEventListener('change', refreshCalc);
   weeklySel.addEventListener('change', refreshCalc);
+  siteSel.addEventListener('change', refreshChecklist);
+  jobInp.addEventListener('input', refreshChecklist);
+  paydayInp.addEventListener('input', refreshChecklist);
   refreshCalc();
 
   /* --- 서명 · 동의 --- */
@@ -209,7 +253,8 @@ export function openContractModal(worker, month, siteId, existing) {
         el('div', null, el('b', null, w.name), ' (' + (w.job || '직종') + ' · 소속 ' + (w.org || w.pay_type || '—') + ')'),
         el('div', { class: 'lc-grid', style: 'margin-top:6px' }, fld('생년월일', wkBirth, true), fld('연락처', wkPhone, true)),
         el('div', { style: 'margin-top:6px' }, fld('주소', wkAddr, true)))),
-      drow('근무 장소', siteSel),
+      drow('근무 장소 (취업의 장소)', el('div', null, siteSel, siteAddrNote)),
+      drow('종사업무', jobInp),
       drow('계약 기간', el('div', { class: 'tdtext' },
         el('div', null, dshort(month + '-01') + ' ~ ' + dshort(month + '-' + monthEnd(month)) + ' 중 출근한 날 1일 단위'),
         el('div', { class: 'fine' }, '1일 단위 근로계약 — 출근한 날에 한해 근로관계가 성립하고 그날로 종료됩니다.'))),
@@ -231,6 +276,10 @@ export function openContractModal(worker, month, siteId, existing) {
     )));
 
   const body = el('div', { class: 'col' },
+    fromOther ? el('div', { class: 'note warn noprint', id: 'lc-other-note' },
+      el('b', null, '타 현장 계약 있음 · 이 현장 계약서 미작성 (재작성 필요)'), ' — ' + siteName(prev.site_id) + ' (' + prev.contract_month + ') 계약서의 기본정보를 불러와 현재 현장(' + siteName(defSite) + ') 기준으로 새 계약서를 작성합니다. 근무 장소·계약 기간·종사업무·임금을 확인하세요.') : null,
+    el('div', { class: 'note ok noprint', id: 'lc-prefill-note' }, '회사 DB 기본정보(성명·연락처·생년월일·직종·소속·일당)를 불러왔습니다 — 현장·기간·바뀐 단가만 확인·수정하고 서명받으세요. 현장이 바뀌면 그 현장 기준으로 새 계약서를 씁니다.'),
+    lc17Box,
     el('div', { class: 'note warn noprint' }, '근로기준법 §17에 따른 필수 항목(임금 구성·계산방법, 소정근로시간, 주휴일, 연차유급휴가)을 모두 넣은 계약서입니다. ',
       el('b', null, '*'), ' 는 필수 기재 사항이며, 최저임금 미달이면 저장할 수 없습니다.'),
     el('div', { class: 'sub noprint' }, '근로계약서는 현장별·월별로 작성합니다. 여러 현장에 출역하면 현장마다 따로 받습니다.'),
@@ -240,7 +289,7 @@ export function openContractModal(worker, month, siteId, existing) {
       el('label', { class: 'ck' }, agree, el('span', null, '근로자가 위 근로조건을 확인했고, 근로계약서 사본(서면·전자문서)을 교부받는 데 동의합니다. (근로기준법 §17②)'))),
     el('div', { class: 'sub noprint', style: 'font-size:12px' }, '서명을 저장하면 근로자 서명 이미지가 비공개 Storage(signatures)에 보관되고, 이어서 사본 인쇄·PDF 저장과 교부 일시 기록을 할 수 있습니다.'));
 
-  const reqInputs = [empName, empCeo, empBiz, empAddr, wkBirth, wkPhone, wkAddr, siteSel, wageInp, paydayInp];
+  const reqInputs = [empName, empCeo, empBiz, empAddr, wkBirth, wkPhone, wkAddr, siteSel, jobInp, wageInp, paydayInp];
   reqInputs.forEach(i => i.addEventListener('input', () => i.classList.remove('miss')));
 
   const saveBtn = el('button', { type: 'button', class: 'btn pri', id: 'lc-save', onclick: async () => {
@@ -249,8 +298,10 @@ export function openContractModal(worker, month, siteId, existing) {
     const need = (inp, label) => { if (!String(inp.value || '').trim()) { miss.push(label); inp.classList.add('miss'); } };
     need(empName, '사업주 상호'); need(empCeo, '사업주 대표자'); need(empBiz, '사업자등록번호'); need(empAddr, '사업장 주소');
     need(wkBirth, '근로자 생년월일'); need(wkPhone, '근로자 연락처'); need(wkAddr, '근로자 주소'); need(siteSel, '근무 장소');
-    need(wageInp, '일당'); need(paydayInp, '임금 지급일');
+    need(jobInp, '종사하여야 할 업무'); need(wageInp, '일당'); need(paydayInp, '임금 지급일');
     if (miss.length) { flash('필수 기재 사항이 비어 있습니다: ' + miss.join(', '), 'warn'); const f = doc.querySelector('.miss'); if (f) { try { f.scrollIntoView({ block: 'center' }); if (f.focus) f.focus(); } catch (e) { /* */ } } return; }
+    const st17 = lc17State();
+    if (st17.miss.length) { flash('근로기준법 §17 필수 명시 항목 누락: ' + st17.miss.join(', ') + ' — 모두 채워야 저장할 수 있습니다.', 'bad'); siteSel.classList.add('miss'); return; }
     const c = calcNow();
     if (!c.rate.known) { flash(month.slice(0, 4) + '년 최저임금이 아직 등록되지 않아 계약서를 저장할 수 없습니다. 공무온에 문의해 주세요.', 'bad'); return; }
     if (!c.ok) { flash('최저임금(' + num(c.rate.hourly) + '원/시간, ' + c.rate.year + '년)에 미달하는 계약은 저장할 수 없습니다. 일당을 올려 주세요.', 'bad'); wageInp.classList.add('miss'); return; }
@@ -266,7 +317,7 @@ export function openContractModal(worker, month, siteId, existing) {
       site_id: siteId2,
       worker_id: w.id,
       worker_name: w.name,
-      job: w.job || null,
+      job: jobInp.value.trim() || w.job || null,
       contract_month: month,
       wage: daily,
       weekly_pay: c.included ? c.weekly : null,
@@ -293,7 +344,7 @@ export function openContractModal(worker, month, siteId, existing) {
   } }, '서명 저장');
 
   const draftMsg = () => laborContractMessage({
-    name: w.name, job: w.job, site: siteName(siteSel.value),
+    name: w.name, job: jobInp.value.trim() || w.job, site: siteName(siteSel.value),
     period: dshort(month + '-01') + ' ~ ' + dshort(month + '-' + monthEnd(month)) + ' 중 출근한 날 1일 단위',
     wage: unc(wageInp.value), hours: Number(hoursInp.value) || 8, payday: paydayInp.value.trim(),
     employer: [empName.value.trim(), empCeo.value.trim() ? '대표 ' + empCeo.value.trim() : '', empBiz.value.trim() ? '사업자등록번호 ' + empBiz.value.trim() : '', empPhone.value.trim() ? '연락처 ' + empPhone.value.trim() : '', empAddr.value.trim()].filter(Boolean).join(' · '),
@@ -317,6 +368,16 @@ function sigImgEl(contract) {
 }
 
 export function openSignedContract(c) {
+  // v=20261230-6 — 과거분 예외(legacy_exempt) 행은 서명본이 아니다. 허위 서명본·인쇄·전달이 생기지 않게 안내만 한다.
+  if (isLegacyExemptContract(c)) {
+    const ex = exemptionOf(c.worker_id, c.site_id, c.contract_month) || {};
+    openModal(c.worker_name + ' · ' + mlabel(c.contract_month) + ' 근로계약서 — 과거분 예외 (서명본 아님)',
+      el('div', { class: 'col', id: 'lc-exempt-notice' },
+        el('div', { class: 'note noprint', style: 'background:#F2F4F7;color:#344054;border:1px solid #D0D5DD' }, el('b', null, LEGACY_EXEMPT_LABEL), ' — 과거 종료분 예외 처리 · 서면 계약서 미확인. 이 건은 서명 완료가 아니며 서명본으로 인쇄·전달할 수 없습니다.'),
+        el('div', { class: 'sub' }, siteName(c.site_id) + ' · ' + c.worker_name + ' · ' + c.contract_month + (ex.reason || c.exception_reason ? ' · 사유: ' + (ex.reason || c.exception_reason) : ''))),
+      [el('button', { type: 'button', class: 'btn', onclick: closeModal }, '닫기')]);
+    return;
+  }
   const ro = isExec();   // 대표 · 보기 전용 — 인쇄·PDF 저장은 허용, 교부 일시 기록은 숨김
   const emp = c.employer || {};
   const wk = c.worker_info || {};
@@ -346,7 +407,8 @@ export function openSignedContract(c) {
     el('table', null, el('tbody', null,
       drow('사업주', [emp.name || co.name, emp.ceo_name ? '대표 ' + emp.ceo_name : null, emp.biz_no ? '사업자등록번호 ' + emp.biz_no : null, emp.address, emp.phone ? '연락처 ' + emp.phone : null].filter(Boolean).join(' · ') || '—'),
       drow('근로자', [c.worker_name + (c.job ? ' (' + c.job + ')' : ''), wk.org || wk.pay_type ? '소속 ' + (wk.org || wk.pay_type) : null, wk.birth ? '생년월일 ' + wk.birth : null, wk.phone ? '연락처 ' + wk.phone : null, wk.addr ? '주소 ' + wk.addr : null].filter(Boolean).join(' · ')),
-      drow('근무 장소', siteName(c.site_id)),
+      drow('근무 장소 (취업의 장소)', (siteName(c.site_id) || '—') + (siteAddrOf(siteById(c.site_id)) ? ' · ' + siteAddrOf(siteById(c.site_id)) : '')),
+      drow('종사업무', c.job || wk.job || '—'),
       drow('계약 기간', dshort(c.contract_month + '-01') + ' ~ ' + dshort(c.contract_month + '-' + monthEnd(c.contract_month)) + ' 중 출근한 날 1일 단위 (출근한 날에 한해 근로관계 성립·종료)'),
       drow('임금 (일급)', won(calc.w) + ' (' + calc.h + '시간 기준)'),
       drow('임금 구성·계산방법', el('div', { class: 'bd' }, breakdownLines(calc))),
@@ -407,65 +469,235 @@ export function openSignedContract(c) {
       ...(ro ? [] : [methodSel, deliverBtn])]);
 }
 
-/* ===================== 노무비·장비 집계 탭의 월별 계약서 목록 ===================== */
+/* ===================== 과거분 예외(미작성 경고 제외) · 회사 DB 검색·불러오기 모달 ===================== */
+
+// mode: 'set'(개별 처리) | 'clear'(개별 해제) | 'bulk'(일괄 처리). 대표(exec)는 읽기 전용이라 호출하지 않는다.
+function openExemptModal({ mode = 'set', targets = [], siteId, month }) {
+  if (isExec() || !targets.length) return;
+  const isClear = mode === 'clear';
+  const isBulk = mode === 'bulk';
+  const site = siteById(siteId) || {};
+  const currentMonth = String(month) >= today().slice(0, 7);
+  const names = targets.slice(0, 20).map(w => w.name).join(', ') + (targets.length > 20 ? ' 외 ' + (targets.length - 20) + '명' : '');
+  const reasonInp = el('input', { id: 'lc-ex-reason', value: LEGACY_EXEMPT_DEFAULT_REASON, placeholder: '사유 (예: 과거 종료분 — 서면 계약서 미확인)' });
+  const msg = el('div', { class: 'ksub', id: 'lc-ex-msg' });
+  const okBtn = el('button', { type: 'button', class: 'btn pri', id: 'lc-ex-ok' }, isClear ? '과거분 예외 해제' : (isBulk ? '과거분 예외 일괄 처리 (' + targets.length + '명)' : '과거분 예외 처리 저장'));
+  const body = el('div', { class: 'col', id: 'lc-exempt-modal', style: 'gap:8px' },
+    el('div', { class: 'note noprint', style: 'background:#EEF1F6;color:#344054;border:1px solid #D0D5DD' },
+      el('b', null, LEGACY_EXEMPT_LABEL), isClear
+        ? ' — 과거분 예외를 해제하면 이 현장·이 달 계약서가 다시 「미작성」으로 표시되고 미서명 경고에 다시 들어갑니다.'
+        : ' — 과거 종료분의 미작성 건을 미서명 경고에서 빼는 별도 상태입니다. 서명 완료가 아니고, 서명본(인쇄·전달)도 만들지 않습니다.'),
+    el('div', { class: 'sub' }, (site.name || siteName(siteId)) + ' · ' + month + ' · ' + (isBulk ? targets.length + '명 일괄' : targets[0].name)),
+    targets.length > 1 || isBulk ? el('div', { class: 'ksub', id: 'lc-ex-targets' }, '대상: ' + names) : null,
+    currentMonth && !isClear ? el('div', { class: 'note warn', id: 'lc-ex-curmonth' }, '현재 월(' + today().slice(0, 7) + ') 이상입니다 — 과거 종료분에만 쓰세요. 현재 월 미서명은 실제 근로계약서로 작성해야 합니다.') : null,
+    isClear ? null : el('label', { class: 'f' }, '과거분 예외 사유', reasonInp),
+    msg);
+  okBtn.addEventListener('click', async () => {
+    okBtn.disabled = true;
+    const reason = (reasonInp.value || '').trim() || LEGACY_EXEMPT_DEFAULT_REASON;
+    if (isClear) {
+      const r = await clearLegacyExempt({ workerId: targets[0].id, siteId, month });
+      if (!r.ok) { msg.textContent = r.message; flash(r.message, 'bad'); okBtn.disabled = false; return; }
+      closeModal(); flash(targets[0].name + ' 님의 과거분 예외를 해제했습니다 — 미작성으로 다시 표시됩니다.'); await reloadNow(); return;
+    }
+    let ok = 0; const errors = [];
+    for (const w of targets) {
+      const r = await markLegacyExempt({ companyId: S.company.id, siteId, workerId: w.id, workerName: w.name, month, reason, actorName: (S.membership && S.membership.name) || (isHQ() ? '본사' : '현장소장') });
+      if (r.ok || r.duplicate) ok++; else errors.push(w.name + ': ' + r.message);
+      if (r.needMigration) break;
+    }
+    if (errors.length) { msg.textContent = errors[0]; flash('과거분 예외 처리 ' + (ok ? ok + '명 성공 · ' : '') + '일부 실패: ' + errors[0], 'bad'); okBtn.disabled = false; if (ok) await reloadNow(); return; }
+    closeModal();
+    flash('과거분 예외로 처리했습니다 (' + ok + '명) — 미작성 경고에서 빠지고 「과거분 예외 · 미작성 경고 제외」 상태로 표시됩니다.');
+    await reloadNow();
+  });
+  openModal(isClear ? ('과거분 예외 해제 — ' + targets[0].name) : (isBulk ? '과거분 예외 일괄 처리 — ' + targets.length + '명' : '과거분 예외 처리 — ' + targets[0].name), body,
+    [el('button', { type: 'button', class: 'btn', onclick: closeModal }, '취소'), okBtn]);
+  const mb = document.querySelector('#modal .mbox'); if (mb) mb.id = 'lc-exempt-mbox';
+}
+
+function openWorkerLoadModal(siteId, month) {
+  const ro = isExec();
+  const site = siteById(siteId) || {};
+  const res = el('div', { class: 'dbres', id: 'lc-dbres' });
+  const inp = el('input', { id: 'lc-db-q', type: 'search', placeholder: '성명 · 직종 · 소속 · 전화번호(뒷자리) · 생년월일(850312 / 1985-03-12)', 'aria-label': '회사 DB 근로자 검색', oninput: e => draw(e.target.value) });
+  const nrm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+  const dig = s => String(s || '').replace(/\D/g, '');
+  const birth6 = b => { const d = dig(b); return d.length >= 8 ? d.slice(2, 8) : d; };
+  const match = (w, q) => { const hay = nrm([w.name, w.job, w.org, w.pay_type, w.phone, w.birth, birth6(w.birth)].join(' ')); if (hay.includes(q)) return true; const qd = dig(q); return qd.length >= 2 && (dig(w.phone).includes(qd) || dig(w.birth).includes(qd)); };
+  const LIMIT = 20;
+  function draw(raw) {
+    const q = nrm(raw);
+    if (!q) { res.replaceChildren(el('div', { class: 'ksub' }, '이름·직종·소속·전화번호(뒷자리)·생년월일로 검색하면 회사 DB 근로자가 나옵니다 (최대 ' + LIMIT + '명 · 「불러오기」를 누르면 기본정보가 채워진 이 현장 근로계약서 작성 폼이 열립니다).')); return; }
+    const all = (S.data.workers || []).filter(w => match(w, q));
+    if (!all.length) { res.replaceChildren(el('div', { class: 'ksub', id: 'lc-db-empty' }, '검색어와 맞는 근로자가 회사 DB에 없습니다.')); return; }
+    res.replaceChildren(el('div', { class: 'ksub', id: 'lc-db-count' }, '검색 결과 ' + all.length + '명' + (all.length > LIMIT ? ' 중 상위 ' + LIMIT + '명 표시 — 검색어를 좁혀 보세요.' : '')),
+      ...all.slice(0, LIMIT).map(w => {
+        const c = signedContractOf(w.id, siteId, month);
+        const ex = !c && isLegacyExempt(w.id, siteId, month);
+        const other = !c ? otherSiteSignedContract(w.id, siteId, month) : null;
+        const meta = [w.job || '', w.org || w.pay_type || '', won(w.wage), w.phone ? '☎ ' + w.phone : '', w.birth ? '생년월일 ' + w.birth : ''].filter(Boolean).join(' · ');
+        return el('div', { class: 'dbrow', 'data-lc-dbw': w.id },
+          el('div', { class: 'dbmain' }, el('b', null, w.name), ' ', el('span', { class: 'ksub dbmeta' }, meta)),
+          c ? el('span', { class: 'chip ok' }, '이 현장 서명 완료')
+            : ex ? el('span', { class: 'chip', style: 'background:#EEF1F6;color:#475467' }, LEGACY_EXEMPT_LABEL)
+              : other ? el('span', { class: 'chip warn' }, '타 현장 계약 있음 (' + siteName(other.site_id) + ')')
+                : el('span', { class: 'chip' }, '이 현장 계약 없음'),
+          ro ? null : el('button', { type: 'button', class: 'btn sm pri', id: 'lc-db-load-' + w.id, 'data-lc-load': w.id, onclick: () => loadWorker(w) }, c ? '불러오기' : '불러오기 · 계약서 작성'));
+      }));
+  }
+  function loadWorker(w) {
+    if (!S.labor.extra || typeof S.labor.extra !== 'object') S.labor.extra = {};
+    const extraKey = siteId + '|' + month;
+    const arr = S.labor.extra[extraKey] || (S.labor.extra[extraKey] = []);
+    if (!arr.includes(w.id)) arr.push(w.id);
+    S.labor.showAllW = false;
+    const has = signedContractOf(w.id, siteId, month);
+    const other = has ? null : otherSiteSignedContract(w.id, siteId, month);
+    closeModal();
+    render();
+    if (has) { flash(w.name + ' 님을 불러왔습니다 — 이 현장·이 달 계약서가 이미 있어 목록의 [계약서 보기]로 엽니다.'); return; }
+    flash(w.name + ' 님의 회사 DB 기본정보를 불러와 근로계약서 작성 폼을 열었습니다 — 현장·기간·바뀐 단가만 확인하고 서명 받으세요.');
+    openContractModal(w, month, siteId, null, other ? { from: other } : {});
+  }
+  openModal('🔍 회사 DB에서 검색·불러오기 — ' + (site.name || '현장'),
+    el('div', { class: 'col', style: 'gap:8px' },
+      el('div', { class: 'sub' }, '회사 DB에 저장된 근로자 기본정보(성명·연락처·생년월일·직종·소속·일당)를 검색해 이 현장 계약서 작성 폼에 자동으로 채웁니다. 현장·기간·바뀐 단가만 고치고 서명 받으세요.'),
+      el('label', { class: 'f' }, '검색어', inp), res),
+    [el('button', { type: 'button', class: 'btn', id: 'lc-db-close', onclick: closeModal }, '닫기')]);
+  draw('');
+  setTimeout(() => inp.focus(), 30);
+}
+
+/* ===================== 계약 탭·노무비 집계 탭의 월별 근로계약서 목록 =====================
+   · v=20261230-6: 서명·미작성 판정은 (근로자 × 선택 현장 × 월) 기준.
+   · 기본 표시는 선택 현장에 배정·출역·계약 이력이 있는 인원만 — 회사 전체 명부는 기본 숨김.
+   · 회사 DB의 나머지 인원은 [🔍 회사 DB에서 검색·불러오기]로 찾아 불러오거나 [회사 전체 명부 보기] 토글로 펼친다. */
 
 export function contractsSection() {
   const sites = mySites();
   if (!sites.length) return null;
-  if (!S.labor.cs || !sites.some(s => s.id === S.labor.cs)) S.labor.cs = S.labor.site || sites[0].id;
+  if (!S.labor.cs || !sites.some(s => s.id === S.labor.cs)) S.labor.cs = (S.labor.site && sites.some(s => s.id === S.labor.site)) ? S.labor.site : sites[0].id;
+  if (!S.labor.month) S.labor.month = today().slice(0, 7);
+  if (!S.labor.extra || typeof S.labor.extra !== 'object') S.labor.extra = {};
   const cs = S.labor.cs;
-  const month = S.labor.month || today().slice(0, 7);
-  const list = (S.data.laborContracts || []).filter(c => c.contract_month === month && c.site_id === cs);
-  const byWorker = new Map(list.map(c => [c.worker_id, c]));
-  // 대상: 이 현장에 이 달 출역한 근로자 + 서명 계약이 있는 근로자 + 활성 근로자(업체 제외)
-  const workedIds = new Set();
-  for (const l of S.data.dailyLogs) {
-    if (l.site_id !== cs || !String(l.log_date).startsWith(month) || l.is_off) continue;
-    for (const w of logWorkersOf(l.id)) if (w.worker_id) workedIds.add(w.worker_id);
-  }
-  const workers = (S.data.workers || []).filter(w => {
-    if (byWorker.has(w.id)) return true;
-    if (w.pay_type === '업체') return false;
-    return w.active !== false || workedIds.has(w.id);
-  });
+  const month = S.labor.month;
+  const ro = isExec();
 
-  const signed = list.length;
-  const delivered = list.filter(c => c.delivery_at).length;
+  // (근로자 × 이 현장 × 이 달) 기준 판정 — 과거분 예외는 서명과 절대 섞지 않는다
+  const thisMonthContracts = (S.data.laborContracts || []).filter(c => c.contract_month === month && c.site_id === cs);
+  const byWorker = new Map(thisMonthContracts.filter(c => !isLegacyExemptContract(c)).map(c => [c.worker_id, c]));
+
+  // 이 현장·이 달 기준: 출역(이 달) · 계약/예외(이 달) · 배정(주 현장) · 회사 DB에서 불러온 인원
+  const workedIds = new Set();
+  for (const l of (S.data.dailyLogs || [])) {
+    if (l.site_id !== cs || l.is_off || !String(l.log_date).startsWith(month)) continue;
+    for (const w of logWorkersOf(l.id)) if (w.worker_id && (Number(w.work_qty) || 0) > 0) workedIds.add(w.worker_id);
+  }
+  const contractHist = new Set((S.data.laborContracts || []).filter(c => c.site_id === cs && c.contract_month === month && c.worker_id).map(c => c.worker_id));
+  const exemptHist = new Set((S.data.laborExemptions || []).filter(e => e.site_id === cs && e.contract_month === month && e.worker_id).map(e => e.worker_id));
+  // 회사 DB에서 검색·불러온 인원은 (현장 × 월) 키로 기억한다 — 다른 달 화면에 섞여 나오지 않게.
+  const extraIds = new Set(S.labor.extra[cs + '|' + month] || []);
+
+  const allWorkers = S.data.workers || [];
+  const isSiteRelated = w => w.site_id === cs || workedIds.has(w.id) || contractHist.has(w.id) || exemptHist.has(w.id) || extraIds.has(w.id);
+  const eligible = w => w.pay_type !== '업체' || workedIds.has(w.id) || contractHist.has(w.id) || byWorker.has(w.id) || extraIds.has(w.id);
+  const roster = allWorkers.filter(w => (w.active !== false || isSiteRelated(w)) && eligible(w));
+  const siteTargets = roster.filter(isSiteRelated);
+  const showAll = !!S.labor.showAllW;
+  const shown = showAll ? roster : siteTargets;
+
+  const stateOf = w => {
+    const c = byWorker.get(w.id) || null;
+    if (c) return { c, exempt: false, other: null, exRow: null };
+    const exRow = exemptionOf(w.id, cs, month) || thisMonthContracts.find(x => x.worker_id === w.id && isLegacyExemptContract(x)) || null;
+    return { c: null, exempt: !!exRow, other: otherSiteSignedContract(w.id, cs, month), exRow };
+  };
+
+  const signed = byWorker.size;
+  const delivered = [...byWorker.values()].filter(c => c.delivery_at).length;
+  const exemptWorkers = siteTargets.filter(w => { const st = stateOf(w); return !st.c && st.exempt; });
+  const unsignedTargets = siteTargets.filter(w => { const st = stateOf(w); return !st.c && !st.exempt; });
+
+  const searchBtn = el('button', { type: 'button', class: 'btn sm pri', id: 'lc-db-search', onclick: () => openWorkerLoadModal(cs, month) }, '🔍 회사 DB에서 검색·불러오기');
+  const toggleBtn = el('button', { type: 'button', class: 'btn sm', id: 'lc-toggle-all', 'aria-pressed': String(showAll), onclick: () => { S.labor.showAllW = !showAll; render(); } },
+    showAll ? '이 현장 관련 인원만 보기 (' + siteTargets.length + '명)' : '회사 전체 명부 보기 (' + allWorkers.length + '명)');
+  const bulkBtn = (!ro && unsignedTargets.length)
+    ? el('button', { type: 'button', class: 'btn sm', id: 'lc-exempt-bulk', onclick: () => openExemptModal({ mode: 'bulk', targets: unsignedTargets, siteId: cs, month }) }, '과거분 예외 일괄 처리 (' + unsignedTargets.length + '명)')
+    : null;
+
+  const rows = shown.map(w => {
+    const st = stateOf(w);
+    const c = st.c;
+    const acts = [];
+    if (c) {
+      acts.push(el('button', { type: 'button', class: 'btn sm pri', id: 'lc-view-' + (w.id || w.name), 'data-lc-act': 'open', onclick: () => openSignedContract(c) }, '계약서 보기'));
+    } else if (!ro) {
+      if (st.other) {
+        acts.push(el('button', { type: 'button', class: 'btn sm pri', id: 'lc-new-' + w.id, 'data-lc-act': 'new', 'data-lc-from': st.other.id || '', onclick: () => openContractModal(w, month, cs, null, { from: st.other }) }, '기존 정보 불러와 이 현장 계약서 작성'));
+      } else {
+        acts.push(el('button', { type: 'button', class: 'btn sm' + (st.exempt ? '' : ' pri'), id: 'lc-new-' + w.id, 'data-lc-act': 'new', onclick: () => openContractModal(w, month, cs, null) }, '작성'));
+      }
+      if (st.exempt) {
+        acts.push(el('button', { type: 'button', class: 'btn sm', id: 'lc-unexempt-' + w.id, 'data-lc-act': 'unexempt', onclick: () => openExemptModal({ mode: 'clear', targets: [w], siteId: cs, month }) }, '과거분 예외 해제'));
+      } else {
+        acts.push(el('button', { type: 'button', class: 'btn sm', id: 'lc-exempt-btn-' + w.id, 'data-lc-act': 'exempt', onclick: () => openExemptModal({ mode: 'set', targets: [w], siteId: cs, month }) }, '과거분 예외 처리'));
+      }
+    } else if (!c) {
+      acts.push(el('span', { class: 'chip', style: st.exempt ? 'background:#EEF1F6;color:#475467' : null }, st.exempt ? '과거분 예외' : '미작성'));
+    }
+    const statusCell = c
+      ? el('span', { class: 'pill ok' }, '서명 완료')
+      : st.exempt
+        ? el('div', null,
+          el('span', { class: 'chip lc-exempt-chip', id: 'lc-exempt-state-' + w.id }, LEGACY_EXEMPT_LABEL),
+          el('div', { class: 'ksub', style: 'margin-top:2px' }, '과거 종료분 예외 처리' + ((st.exRow && (st.exRow.reason || st.exRow.exception_reason)) ? ' · ' + (st.exRow.reason || st.exRow.exception_reason) : '')))
+        : st.other
+          ? el('div', null,
+            el('span', { class: 'chip warn', id: 'lc-other-' + w.id }, '타 현장 계약 있음 · 이 현장 계약서 미작성 (재작성 필요)'),
+            el('div', { class: 'ksub', style: 'margin-top:2px' }, '타 현장 ' + siteName(st.other.site_id) + ' · ' + st.other.contract_month + ' 서명 완료 — 현장이 바뀌었으면 이 현장 기준으로 새 계약서를 써야 합니다'))
+          : el('span', { class: 'pill miss' }, '미작성');
+    return el('tr', { 'data-lc-worker': w.id },
+      el('td', null, el('b', null, w.name), extraIds.has(w.id) ? el('span', { class: 'chip or', style: 'margin-left:4px' }, 'DB 불러옴') : null, w.site_id === cs ? el('span', { class: 'chip', style: 'margin-left:4px' }, '배정') : null),
+      el('td', null, [w.job || '—', w.org || w.pay_type || ''].filter(Boolean).join(' · ')),
+      el('td', { class: 'n' }, num(c ? c.wage : w.wage)),
+      el('td', null, statusCell),
+      el('td', null, c ? (c.delivery_at ? el('span', { class: 'chip ok' }, '교부 완료 ' + fmtTime(c.delivery_at)) : el('span', { class: 'chip warn' }, '교부 미기록'))
+        : st.exempt ? el('span', { class: 'chip', style: 'background:#EEF1F6;color:#475467' }, '예외 — 교부 대상 아님') : el('span', { class: 'chip' }, '—')),
+      el('td', null, el('div', { class: 'row', style: 'gap:6px' }, acts)));
+  });
 
   const card = el('section', { class: 'card flat', id: 'lc-card' },
     el('div', { class: 'hd' },
       el('div', { class: 'lc-hd' },
         el('div', null,
           el('h2', { style: 'margin:0' }, mlabel(month) + ' 근로계약서 (근로기준법 §17)'),
-          el('div', { class: 'sub' }, '현장별·월별로 작성합니다. 서명 저장 뒤 사본을 인쇄·PDF로 교부하고 교부 일시를 기록하세요. 임금 구성(통상시급·기본급·주휴수당)과 최저임금(' + ratesFor(month).year + '년 ' + num(ratesFor(month).hourly) + '원/시간) 대비 여부는 자동 계산됩니다.')),
+          el('div', { class: 'sub' }, '현장별·월별로 작성합니다 — 이 목록의 서명·미작성은 「이 현장 × 이 달」 기준입니다. 서명 저장 뒤 사본을 인쇄·PDF로 교부하고 교부 일시를 기록하세요. 임금 구성(통상시급·기본급·주휴수당)과 최저임금(' + ratesFor(month).year + '년 ' + num(ratesFor(month).hourly) + '원/시간) 대비 여부는 자동 계산됩니다.')),
         el('label', { class: 'f' }, '계약서 현장',
-          el('select', { id: 'lc-site-select', onchange: e => { S.labor.cs = e.target.value; render(); } },
-            sites.map(s => el('option', { value: s.id, selected: s.id === cs }, s.name))))),
+          el('select', { id: 'lc-site-select', onchange: e => { S.labor.cs = e.target.value; S.labor.showAllW = false; render(); } },
+            sites.map(s => el('option', { value: s.id, selected: s.id === cs }, s.name)))),
+        el('label', { class: 'f', style: 'flex:0 1 170px' }, '계약 월',
+          el('input', { id: 'lc-month-select', type: 'month', value: month, onchange: e => { if (e.target.value) { S.labor.month = e.target.value; render(); } } }))),
       el('div', { class: 'lc-sum' },
-        el('span', { class: 'chip ' + (signed ? 'ok' : 'warn') }, '서명 ' + signed + '건'),
-        el('span', { class: 'chip ' + (delivered === signed && signed > 0 ? 'ok' : 'warn') }, '사본 교부 ' + delivered + '건'),
-        el('span', { class: 'sub', style: 'font-size:12px' }, '대상 근로자 ' + workers.length + '명 · 서명 후 교부 일시를 기록해야 교부 의무(§17②)를 증빙할 수 있습니다.'))),
-    workers.length
+        el('span', { class: 'chip ' + (signed ? 'ok' : 'warn'), id: 'lc-chip-signed' }, '서명 ' + signed + '건'),
+        el('span', { class: 'chip ' + (delivered === signed && signed > 0 ? 'ok' : 'warn'), id: 'lc-chip-delivered' }, '사본 교부 ' + delivered + '건'),
+        el('span', { class: 'chip lc-exempt-chip', id: 'lc-chip-exempt', style: exemptWorkers.length ? null : 'display:none' }, '과거분 예외 ' + exemptWorkers.length + '건 · 미작성 경고 제외'),
+        el('span', { class: 'chip warn', id: 'lc-chip-unsigned', style: unsignedTargets.length ? null : 'display:none' }, '미작성 ' + unsignedTargets.length + '명'),
+        el('span', { class: 'sub', style: 'font-size:12px', id: 'lc-sum-note' }, '이 현장 관련 ' + siteTargets.length + '명 · 서명 후 교부 일시를 기록해야 교부 의무(§17②)를 증빙할 수 있습니다.'))),
+    el('div', { class: 'row', style: 'margin:0 12px 8px;gap:8px;align-items:center' },
+      searchBtn, toggleBtn, bulkBtn,
+      el('span', { class: 'ksub', id: 'lc-list-hint', style: 'flex:1 1 220px;min-width:0' }, showAll
+        ? '회사 전체 명부 ' + roster.length + '명을 보고 있습니다 — 이 현장에 계약서를 쓸 사람만 [작성]하세요.'
+        : '이 현장에 배정·출역·계약 이력이 있는 ' + siteTargets.length + '명만 표시합니다 (회사 전체 ' + allWorkers.length + '명은 기본 숨김). 나머지 인원은 [🔍 회사 DB에서 검색·불러오기]로 찾아 불러오거나 [회사 전체 명부 보기]로 펼칩니다.')),
+    shown.length
       ? el('div', { class: 'scroll' }, el('table', { id: 'lc-table' },
         el('thead', null, el('tr', null,
           el('th', { scope: 'col' }, '근로자'), el('th', { scope: 'col' }, '직종 · 소속'), el('th', { scope: 'col', class: 'n' }, '일당'),
-          el('th', { scope: 'col' }, '서명'), el('th', { scope: 'col' }, '사본 교부'), el('th', { scope: 'col' }, ''))),
-        el('tbody', null, workers.map(w => {
-          const c = byWorker.get(w.id);
-          return el('tr', { 'data-lc-worker': w.id },
-            el('td', null, el('b', null, w.name)),
-            el('td', null, [w.job || '—', w.org || w.pay_type || ''].filter(Boolean).join(' · ')),
-            el('td', { class: 'n' }, num(c ? c.wage : w.wage)),
-            el('td', null, c ? el('span', { class: 'pill ok' }, '서명 완료') : el('span', { class: 'pill miss' }, '미작성')),
-            el('td', null, !c ? el('span', { class: 'chip' }, '—')
-              : c.delivery_at ? el('span', { class: 'chip ok' }, '교부 완료 ' + fmtTime(c.delivery_at))
-                : el('span', { class: 'chip warn' }, '교부 미기록')),
-            el('td', null, c
-              ? el('button', { type: 'button', class: 'btn sm pri', id: 'lc-view-' + (w.id || w.name), 'data-lc-act': 'open', onclick: () => openSignedContract(c) }, '계약서 보기')
-              : isExec() ? el('span', { class: 'chip' }, '미작성')
-                : el('button', { type: 'button', class: 'btn sm pri', 'data-lc-act': 'new', onclick: () => openContractModal(w, month, cs, null) }, '작성')));
-        }))))
-      : el('div', { class: 'empty' }, '이 달 근로계약서 대상 근로자가 없습니다. [근로자 계약]에서 근로자를 등록하세요.'));
+          el('th', { scope: 'col' }, '이 현장 · 이 달 서명'), el('th', { scope: 'col' }, '사본 교부'), el('th', { scope: 'col' }, ''))),
+        el('tbody', null, rows)))
+      : el('div', { class: 'empty', id: 'lc-empty' }, showAll
+        ? '회사 근로자 명부가 비어 있습니다 — [근로계약]에서 근로자를 등록하세요.'
+        : '이 현장에 배정·출역·계약 이력이 있는 근로자가 없습니다. [🔍 회사 DB에서 검색·불러오기]로 회사 DB에서 근로자를 찾아 이 현장 계약서를 쓰세요.'));
 
   return card;
 }

@@ -3,27 +3,27 @@
 //   소장(manager): 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
 //   대표(exec, 보기 전용): 상단 보기 모드 스위치 [대표 | 본사 | 현장소장]
 //     · 대표(기본): 경영 현황 | 원가·기성 (2탭) · 본사: 본사 탭 7개 · 현장소장: 소장 탭 4개 — 모든 모드 읽기 전용(쓰기 버튼 숨김)
-import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261230-5';
-import { sb } from './client.js?v=20261230-5';
-import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261230-5';
-import { el, $, flash, today } from './util.js?v=20261230-5';
-import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261230-5';
-import { PLAN_LABEL } from './config.js?v=20261230-5';
-import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261230-5';
-import { viewCheck } from './views/check.js?v=20261230-5';
-import { viewCeo } from './views/ceo.js?v=20261230-5';
-import { viewDaily } from './views/daily.js?v=20261230-5';
-import { viewReceipt } from './views/receipt.js?v=20261230-5';
-import { viewBill } from './views/bill.js?v=20261230-5';
-import { viewDocs } from './views/docs.js?v=20261230-5';
-import { viewLabor } from './views/labor.js?v=20261230-5';
-import { viewGongmu } from './views/gongmu.js?v=20261230-5';
-import { viewReport } from './views/report.js?v=20261230-5';
-import { viewContractsTab } from './views/contracts_tab.js?v=20261230-5';
-import { viewMoney } from './views/money.js?v=20261230-5';
-import { viewLedger } from './views/ledger.js?v=20261230-5';
-import { viewSubs } from './views/subcon.js?v=20261230-5';
-import { viewCost } from './views/cost.js?v=20261230-5';
+import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261230-6';
+import { sb } from './client.js?v=20261230-6';
+import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261230-6';
+import { el, $, flash, today } from './util.js?v=20261230-6';
+import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261230-6';
+import { PLAN_LABEL } from './config.js?v=20261230-6';
+import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261230-6';
+import { viewCheck } from './views/check.js?v=20261230-6';
+import { viewCeo } from './views/ceo.js?v=20261230-6';
+import { viewDaily } from './views/daily.js?v=20261230-6';
+import { viewReceipt } from './views/receipt.js?v=20261230-6';
+import { viewBill } from './views/bill.js?v=20261230-6';
+import { viewDocs } from './views/docs.js?v=20261230-6';
+import { viewLabor } from './views/labor.js?v=20261230-6';
+import { viewGongmu } from './views/gongmu.js?v=20261230-6';
+import { viewReport } from './views/report.js?v=20261230-6';
+import { viewContractsTab } from './views/contracts_tab.js?v=20261230-6';
+import { viewMoney } from './views/money.js?v=20261230-6';
+import { viewLedger } from './views/ledger.js?v=20261230-6';
+import { viewSubs } from './views/subcon.js?v=20261230-6';
+import { viewCost } from './views/cost.js?v=20261230-6';
 
 /* ===================== 역할별 탭 정의 ===================== */
 
@@ -50,11 +50,12 @@ export const ROLE_TABS = {
   ],
 };
 
-// 탭별 하위 시트 — 계약 관리(본사·대표): 원도급 계약 / 근로자 계약 / 장비임대 계약 / 외주 도급계약
-export const CONTRACT_SHEETS = [['site', '원도급 계약'], ['labor', '근로자 계약'], ['equip', '장비임대 계약'], ['sub', '외주 도급계약']];
-// 현장소장(manager)은 본인 배정 현장 기준으로 「근로자 계약」과 「장비임대 계약」만 연다.
+// 탭별 하위 시트 — 계약 관리(본사·대표): 원도급 계약 / 근로계약 / 장비계약 / 외주 도급계약
+// (2026-12-30 사용자 확정: 명칭 고정 — 「근로계약」 / 「장비계약」)
+export const CONTRACT_SHEETS = [['site', '원도급 계약'], ['labor', '근로계약'], ['equip', '장비계약'], ['sub', '외주 도급계약']];
+// 현장소장(manager)은 본인 배정 현장 기준으로 「근로계약」과 「장비계약」만 연다.
 // (원도급 계약과 외주 도급계약은 본사 전용으로 유지)
-export const CONTRACT_MGR_SHEETS = [['labor', '근로자 계약'], ['equip', '장비임대 계약']];
+export const CONTRACT_MGR_SHEETS = [['labor', '근로계약'], ['equip', '장비계약']];
 export const DOC_SHEETS = [['docs', '근로계약 · 마감 · 사진대지'], ['labor', '노무비 · 장비 집계'], ['report', '신고 자료'], ['ledger', '경리 내보내기']];
 const BILL_HQ = [['budget', '실행예산 대비표'], ['sub', '외주 · 도급 · 지급'], ['cost', '현장 원가 · 추가공사']];
 const BILL_MGR = [['sub', '외주 계약 현황'], ['cost', '현장 원가'], ['budget', '실행예산 안내']];
@@ -313,7 +314,7 @@ const RT_TABLES = ['companies', 'company_members', 'sites', 'site_finance', 'sit
   'daily_logs', 'daily_log_workers', 'daily_log_equipment', 'expense_receipts', 'safety_items', 'labor_contracts',
   'vendors', 'sub_contracts', 'sub_changes', 'sub_claims', 'sub_payments', 'sub_files',
   'materials', 'extra_works', 'equipment_rentals', 'cost_payments', 'cost_dues',
-  'site_budgets', 'budget_items', 'receipt_docs', 'site_photos'];
+  'site_budgets', 'budget_items', 'receipt_docs', 'site_photos', 'labor_contract_exemptions'];
 
 export function stopRealtime() {
   if (S.stopRealtime) { try { S.stopRealtime(); } catch (e) { /* */ } S.stopRealtime = null; }
@@ -396,7 +397,7 @@ export async function doLogout() {
   S.signed = new Map();
   S.tab = 'daily'; S.memo = {}; S.csite = ''; S.ceoM = '';
   S.daily = emptyDaily(); S.receipt = emptyReceipt(); S.bill = emptyBill(); S.docs = emptyDocs();
-  S.labor = { month: today().slice(0, 7), site: '', cs: '' };
+  S.labor = { month: today().slice(0, 7), site: '', cs: '', showAllW: false, extra: {} };
   S.gongmu = { site: '', tab: 'safe' };
   S.sub = emptySub();
   S.cost = emptyCost();

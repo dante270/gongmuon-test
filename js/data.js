@@ -1,8 +1,8 @@
 // 데이터 액세스 — 모두 실제 Supabase Auth · PostgreSQL · Storage 를 사용합니다.
-import { sb, errorText } from './client.js?v=20261230-5';
-import { S, emptyData } from './state.js?v=20261230-5';
-import { BUCKET } from './config.js?v=20261230-5';
-import { safeFileName, today, nowStamp } from './util.js?v=20261230-5';
+import { sb, errorText } from './client.js?v=20261230-6';
+import { S, emptyData } from './state.js?v=20261230-6';
+import { BUCKET } from './config.js?v=20261230-6';
+import { safeFileName, today, nowStamp } from './util.js?v=20261230-6';
 
 /* ===================== 로그인 · 회사 ===================== */
 
@@ -85,6 +85,9 @@ export async function loadAll() {
     ...list.map(([, table, cols, by, asc]) => fetchAllRows(table, cols, by, asc)),
   ]);
   list.forEach(([key], i) => { next[key] = res[i]; });
+  // v=20261230-6 — 과거분 예외(미작성 경고 제외) 표. 아직 마이그레이션 전(표 없음)이어도 앱이 멈추지 않게 빈 배열로 시작한다.
+  try { next.laborExemptions = await fetchAllRows('labor_contract_exemptions', '*', 'created_at', true); }
+  catch (e) { next.laborExemptions = []; }
   applyFinance(next);
   // 근로자 개인정보도 따로 있다. 소장은 자기 현장에 소속되거나 출역한 근로자 것만 받는다.
   const privs = new Map(priv.map(({ worker_id, ...p }) => [worker_id, p]));
@@ -456,14 +459,18 @@ export async function saveLaborContract(payload, sigDataUrl) {
   if (error && error.code === '23505') return { ok: false, message: '이 근로자는 이 현장·이 달의 계약서에 이미 서명했습니다. 목록의 [보기]에서 확인해 주세요.' };
   if (error) return { ok: false, message: '근로계약서를 저장하지 못했습니다: ' + errorText(error) };
   if (!data || !data.length) return { ok: false, message: '권한이 없어 근로계약서를 저장하지 못했습니다.' };
+  // 실제 서명이 저장됐으면 같은 (근로자·현장·월)의 과거분 예외 표시는 정리한다 (표가 아직 없으면 무시)
+  try { await sb.from('labor_contract_exemptions').delete().eq('worker_id', payload.worker_id).eq('site_id', payload.site_id).eq('contract_month', payload.contract_month); } catch (e) { /* */ }
   return { ok: true, id: data[0].id, path: up.path };
 }
 
 /* ===================== v2.1 — 현장 사진 · 영수증 문서 · 실행예산 · 공정률 · 단가 변경 확인 ===================== */
 
 // 일보 현장 사진 → 비공개 site-photos 버킷 {company_id}/{site_id}/{log_date}/… + site_photos 기록(사진대지 원천)
-export async function uploadSitePhoto({ companyId, siteId, date, file, caption, logId }) {
-  const path = `${companyId}/${siteId}/${date}/${Date.now()}_${safeFileName(file.name)}`;
+// v=20261230-6: 사진 1장 = site_photos 1행 (한 일보에 최대 15행까지 같은 log_id 로 보관). 경로에는 고유값을 넣어 같은 이름 사진도 겹치지 않게 한다.
+export async function uploadSitePhoto({ companyId, siteId, date, file, caption, logId, idx }) {
+  const uniq = Date.now() + '_' + (idx != null ? String(idx).padStart(2, '0') : '0') + '_' + Math.random().toString(36).slice(2, 6);
+  const path = `${companyId}/${siteId}/${date}/${uniq}_${safeFileName(file.name)}`;
   const up = await sb.storage.from(BUCKET.sitePhotos).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
   if (up.error) return { ok: false, message: '현장 사진을 올리지 못했습니다: ' + errorText(up.error) };
   const { data, error } = await sb.from('site_photos').insert({
@@ -472,6 +479,23 @@ export async function uploadSitePhoto({ companyId, siteId, date, file, caption, 
   }).select('id');
   if (error) { await removeObjects(BUCKET.sitePhotos, [path]); return { ok: false, message: '사진 기록을 저장하지 못했습니다: ' + errorText(error) }; }
   return { ok: true, id: data && data[0] && data[0].id, path };
+}
+
+// 기존 일보 사진의 한 줄 메모(캡션) 수정
+export async function updateSitePhotoCaption(id, caption) {
+  const { data, error } = await sb.from('site_photos').update({ caption: caption || null }).eq('id', id).select('id');
+  if (error) return { ok: false, message: '사진 메모를 저장하지 못했습니다: ' + errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 사진 메모를 저장하지 못했습니다.' };
+  return { ok: true };
+}
+
+// 일보 사진 삭제 (site_photos 행 + 비공개 버킷 파일)
+export async function deleteSitePhoto(photo) {
+  const { data, error } = await sb.from('site_photos').delete().eq('id', photo.id).select('id');
+  if (error) return { ok: false, message: '사진을 지우지 못했습니다: ' + errorText(error) };
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 사진을 지우지 못했습니다.' };
+  if (photo.photo_path || photo.path) await removeObjects(BUCKET.sitePhotos, [photo.photo_path || photo.path]);
+  return { ok: true };
 }
 
 // 영수증·거래명세서·계약서 사진 → 비공개 receipts 버킷 {company_id}/{site_id}/docs/…
@@ -572,5 +596,47 @@ export async function setContractDelivery(contract, method) {
     .eq('id', contract.id).select('id');
   if (error) return { ok: false, message: errorText(error) };
   if (!data || !data.length) return { ok: false, message: '권한이 없어 교부 기록을 저장하지 못했습니다.' };
+  return { ok: true };
+}
+
+/* ===================== v=20261230-6 — 과거분 예외(미작성 경고 제외) =====================
+   · 과거 종료분의 미작성 건을 '서명 완료'와 절대 섞지 않고 별도 상태로 저장한다. (표: labor_contract_exemptions)
+   · 서명본(labor_contracts)에는 어떤 필드도 추가하지 않는다 — 허위 서명본이 생기지 않는다. */
+const isMissingRelation = err => {
+  const msg = String((err && (err.message || err.details || err.hint)) || '');
+  const code = String((err && err.code) || '');
+  return code === '42P01' || code === 'PGRST205' || /relation .* does not exist|Could not find the table|schema cache/i.test(msg);
+};
+
+export async function markLegacyExempt({ companyId, siteId, workerId, workerName, month, reason, actorName }) {
+  const row = {
+    company_id: companyId, site_id: siteId, worker_id: workerId || null, worker_name: workerName || null,
+    contract_month: month, reason: (reason || '').trim() || '과거 종료분 — 서면 계약서 미확인',
+    marked_by: S.user && S.user.id, marked_by_name: actorName || null,
+  };
+  const { data, error } = await sb.from('labor_contract_exemptions').insert(row).select('id');
+  if (error) {
+    if (isMissingRelation(error)) return { ok: false, needMigration: true, message: '과거분 예외 저장 표(labor_contract_exemptions)가 아직 없습니다. 마이그레이션 SQL(work/gongmuon_transfer/sql/20261230-6_legacy_exempt.sql)을 Supabase에 적용한 뒤 다시 시도해 주세요.' };
+    if (error.code === '23505') return { ok: false, message: '이미 과거분 예외로 처리된 건입니다.', duplicate: true };
+    return { ok: false, message: '과거분 예외를 저장하지 못했습니다: ' + errorText(error) };
+  }
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 과거분 예외를 저장하지 못했습니다. (본사·현장소장만 가능)' };
+  return { ok: true, id: data[0].id };
+}
+
+export async function clearLegacyExempt({ workerId, siteId, month }) {
+  let removed = 0;
+  // ① 과거분 예외 표의 행
+  const ex = await sb.from('labor_contract_exemptions').delete().eq('worker_id', workerId).eq('site_id', siteId).eq('contract_month', month).select('id');
+  if (ex.error && !isMissingRelation(ex.error)) return { ok: false, message: '과거분 예외를 해제하지 못했습니다: ' + errorText(ex.error) };
+  removed += (ex.data || []).length;
+  // ② 하위호환 — labor_contracts 행에 legacy_exempt 표시가 있는 경우(서명 없는 예외 행만) 정리
+  const flagged = (S.data.laborContracts || []).filter(c => c.worker_id === workerId && c.site_id === siteId && c.contract_month === month && (c.status === 'legacy_exempt' || c.exception_reason));
+  for (const c of flagged) {
+    const del = await sb.from('labor_contracts').delete().eq('id', c.id).select('id');
+    if (del.error) return { ok: false, message: '과거분 예외를 해제하지 못했습니다: ' + errorText(del.error) };
+    removed += (del.data || []).length;
+  }
+  if (!removed) return { ok: false, message: '해제할 과거분 예외가 없거나 권한이 없습니다.' };
   return { ok: true };
 }

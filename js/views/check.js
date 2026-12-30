@@ -1,12 +1,12 @@
 // 확인 탭 (v2.1) — 본사: 대표 요약(손실 방어 지표) + 2단 승인(일보 확정 · 영수증 문서 승인 · 당일 단가 변경 확인)
 //                         소장: 내 작성 현황 + 본사 수정 요청
-import { S } from '../state.js?v=20261230-5';
-import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus } from '../data.js?v=20261230-5';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261230-5';
-import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261230-5';
-import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261230-5';
-import { signedFile } from './media.js?v=20261230-5';
-import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261230-5';
+import { S } from '../state.js?v=20261230-6';
+import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus } from '../data.js?v=20261230-6';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261230-6';
+import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged, siteLaborRoster, signedContractOf, isLegacyExempt } from '../derive.js?v=20261230-6';
+import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261230-6';
+import { signedFile } from './media.js?v=20261230-6';
+import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261230-6';
 
 export function viewCheck() {
   const ro = isExec();   // 대표 · 보기 전용 — 확인·확정·수정 요청·승인·반려 버튼을 숨긴다
@@ -32,7 +32,7 @@ export function viewCheck() {
       el('div', { class: 'sub', text: ro
         ? '대표 보기 전용 — 소장이 올린 일보와 영수증 문서의 확인·확정 현황을 열람합니다. 확정·수정 요청·승인·반려는 본사 [확인·마감]에서 합니다.'
         : isHQ()
-          ? '본사 경리 확인 화면입니다. 소장이 사진 1장으로 올린 일보와 영수증 문서를 검토해 확정·승인하거나 수정 요청·반려를 보냅니다. 확정된 일보는 소장이 다시 고칠 수 없습니다.'
+          ? '본사 경리 확인 화면입니다. 소장이 현장 사진과 함께 올린 일보와 영수증 문서를 검토해 확정·승인하거나 수정 요청·반려를 보냅니다. 확정된 일보는 소장이 다시 고칠 수 없습니다.'
           : '맡은 현장의 작성 현황입니다. 본사가 확정하거나 수정 요청한 결과를 볼 수 있고, 수정 요청이 오면 [일보] 탭에서 고쳐 다시 올립니다.' })),
     sites.length > 1 ? el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'ck-site', onchange: e => { S.csite = e.target.value; render(); } },
@@ -61,6 +61,19 @@ export function viewCheck() {
       stat('이번 달 확정', confirmedMonth + '건'),
       stat('예산 단가 초과 승인 대기', docsWait.filter(d => Number(d.over_count) > 0).length + '건'),
       stat('당일 단가 변경 확인', wageWait.length + '건')));
+
+    /* ---------- 이달 근로계약서(§17) 현황 — (근로자 × 현장 × 월) 기준. 과거분 예외는 미서명 경고에서 제외하고 '예외 N건'으로 따로 표시 ---------- */
+    let ckTarget = 0, ckSigned = 0, ckExempt = 0;
+    for (const sid of [...vis]) {
+      const r = siteLaborRoster(sid, thisMonth);
+      ckTarget += r.length;
+      for (const w of r) { if (signedContractOf(w.id, sid, thisMonth)) ckSigned++; else if (isLegacyExempt(w.id, sid, thisMonth)) ckExempt++; }
+    }
+    const ckUnsigned = Math.max(0, ckTarget - ckSigned - ckExempt);
+    wrap.append(el('div', { class: 'note ' + (ckUnsigned ? 'warn' : 'ok'), id: 'ck-contract-note', style: 'display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center' },
+      el('b', null, '이달 근로계약서(§17) — '),
+      el('span', { id: 'ck-contract-sum' }, '대상 ' + ckTarget + '명 · 서명 ' + ckSigned + '명 · 미서명 ' + ckUnsigned + '명' + (ckExempt ? ' · 과거분 예외 ' + ckExempt + '건 (미작성 경고 제외)' : '')),
+      ro ? null : el('button', { type: 'button', class: 'btn sm', id: 'ck-contract-go', onclick: () => { S.labor.month = thisMonth; S.labor.site = ''; setTab('contracts', 'labor'); } }, '근로계약서 관리')));
 
     /* ---------- 확인 대기 일보 ---------- */
     if (!pending.length) wrap.append(el('div', { class: 'card empty' }, '확인을 기다리는 일보가 없습니다.'));
@@ -113,7 +126,7 @@ export function viewCheck() {
           const t = logTotals(log.id);
           return el('tr', null, td(dlabel(log.log_date)), td(siteName(log.site_id)),
             td(el('span', { class: 'pill ' + log.status }, LOG_STATUS[log.status] || log.status)),
-            td(t.headcount + '명 · ' + fg(t.gongsu) + '공수'), td(log.is_off ? '휴무' : (log.work || '—')));
+            td(t.headcount + '명 · ' + fg(t.gongsu) + '공수'), td(log.is_off ? '휴무' : (log.work ? el('span', { class: 'prewrap' }, log.work) : '—')));
         })) : el('div', { class: 'empty' }, '아직 작성한 일보가 없습니다. [일보] 탭에서 작성하세요.')));
     if (docsAll.length) {
       wrap.append(el('section', { class: 'card flat' },
@@ -149,7 +162,8 @@ function logCard(log, reviewable) {
     el('div', { class: 'sub', style: 'margin-top:6px' }, log.is_off ? '휴무일' : (ws.length ? ws.map(w => w.name + (Number(w.work_qty) !== 1 ? '(' + fg(w.work_qty) + ')' : '')).join(', ') : '출역 인원 없음')));
   if (log.work || log.note) {
     card.append(el('div', { style: 'margin-top:6px;font-size:14.5px' },
-      (log.work ? '작업: ' + log.work : '') + (log.weather ? ' (' + log.weather + ')' : '') + (log.note ? (log.work ? ' · ' : '') + '특이사항: ' + log.note : '')));
+      log.work ? el('span', { class: 'prewrap', 'data-work-pre': log.id }, '작업: ' + log.work) : null,
+      (log.weather || log.note) ? el('span', { class: 'prewrap' }, (log.work ? ' ' : '') + (log.weather ? '(' + log.weather + ')' : '') + (log.note ? (log.work || log.weather ? ' · ' : '') + '특이사항: ' + log.note : '')) : null));
   }
 
   if (ws.length) {

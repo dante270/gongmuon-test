@@ -1,12 +1,16 @@
-// 일보 탭 (v2.1) — 퇴근 전 30초 컷: ① 현장 사진 1장(필수) → ② [어제 인원 그대로] 개인별 출역 명부 → ③ 장비 칩 + 오늘 금액 1칸 →
-//   ④ 오늘 한 작업 한 줄 → 제출. 개인별 원장(성명·직종·소속·공수·적용 일당·금액)은 100% 유지하고,
+// 일보 탭 (v2.1) — 퇴근 전 30초 컷: ① 현장 사진 여러 장(필수 · 최대 15장 · 사진별 한 줄 메모) → ② [어제 인원 그대로] 개인별 출역 명부 → ③ 장비 칩 + 오늘 금액 1칸 →
+//   ④ 오늘의 작업 내용(여러 줄 textarea, 엔터로 줄바꿈) → 제출. 개인별 원장(성명·직종·소속·공수·적용 일당·금액)은 100% 유지하고,
 //   당일 직종·일당 예외는 명부 기본을 바꾸지 않고 "오늘 하루만" 덮어쓴다 (최저임금 미달 저장 차단 — 2026년 10,320원/시).
-import { S } from '../state.js?v=20261230-5';
-import { saveDailyLog, uploadSitePhoto, getSignedUrl } from '../data.js?v=20261230-5';
-import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-5';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js?v=20261230-5';
-import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261230-5';
-import { render, ensureDailySite, reloadNow } from '../shell.js?v=20261230-5';
+import { S } from '../state.js?v=20261230-6';
+import { saveDailyLog, uploadSitePhoto, getSignedUrl, updateSitePhotoCaption, deleteSitePhoto } from '../data.js?v=20261230-6';
+import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-6';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js?v=20261230-6';
+import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261230-6';
+import { render, ensureDailySite, reloadNow } from '../shell.js?v=20261230-6';
+
+// v=20261230-6 — 현장 사진은 최대 15장(권장 10~15장)까지. 사진마다 한 줄 메모(선택) 1개.
+export const MAX_DAILY_PHOTOS = 15;
+let photoSeq = 0;
 
 /* ===================== 초안 (명부 + 어제/저장된 일보) ===================== */
 
@@ -71,9 +75,15 @@ function buildDraft(site, date, log) {
       day_rate: Number(r.base_amount) || Number(r.amount) || 0, month_rate: 0, default_amt: Number(r.base_amount) || Number(r.amount) || 0, on: true,
       amount: Number(r.amount) || 0, basis: r.basis || 'day', rowId: r.id });
   }
-  const exPhoto = log ? (S.data.sitePhotos.find(p => p.log_id === log.id) || null) : null;
+  // v=20261230-6 — 현장 사진 여러 장(최대 15장). 기존 단일 photoFile/existingPhoto 를 photos(기존 행)+newPhotos(새 파일) 배열로 바꿨다.
+  //   · 기존 사진(site_photos 행): 한 줄 메모 수정·삭제 표시 가능 → 저장할 때 반영
+  //   · 새 사진: 파일 + 미리보기(blob URL) + 한 줄 메모 → 저장할 때 각각 site_photos 1행씩 올린다
+  const exPhotos = log ? S.data.sitePhotos.filter(p => p.log_id === log.id)
+    .slice().sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))) : [];
+  const photos = exPhotos.map(p => ({ key: 'ex:' + p.id, id: p.id, path: p.photo_path, name: p.photo_name || '',
+    caption: p.caption || '', origCaption: p.caption || '', removed: false }));
   return { site, date, logId: log ? log.id : null, workers, equipment, work: (log && log.work) || '', weather: (log && log.weather) || '맑음',
-    photoFile: null, photoPreview: null, existingPhoto: exPhoto, locked: !!(log && log.status === 'confirmed') || isHQ() || isExec() || ((site && (site.status === '준공' || site.site_phase === '준공 완료')) && !log) };
+    photos, newPhotos: [], locked: !!(log && log.status === 'confirmed') || isHQ() || isExec() || ((site && (site.status === '준공' || site.site_phase === '준공 완료')) && !log) };
 }
 
 /* ===================== 계산 ===================== */
@@ -136,7 +146,7 @@ export function viewDaily() {
     el('div', { style: 'flex:1 1 100%' },
       el('h1', { text: '현장일보' }),
       el('div', { class: 'sub' }, statusNode),
-      el('div', { class: 'ksub', style: 'margin-top:4px' }, '퇴근 전 30초 컷 — 사진 1장을 찍고 [어제 인원 그대로] 한 번. 빠진 사람만 체크를 풀고, 공수·당일 일당은 바꿀 사람만 눌러 고칩니다.')),
+      el('div', { class: 'ksub', style: 'margin-top:4px' }, '퇴근 전 30초 컷 — 사진 여러 장(최대 15장)을 찍거나 골라 올리고 [어제 인원 그대로] 한 번. 빠진 사람만 체크를 풀고 공수·당일 일당은 바꿀 사람만 눌러 고칩니다. 오늘의 작업 내용은 엔터로 줄을 바꿔 자유롭게 적습니다.')),
     el('label', { class: 'f', style: 'flex:1 1 420px; max-width:100%' }, '현장',
       el('select', { id: 'dl-site', onchange: e => { S.daily.site = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.showAllW = false; S.daily.showAllE = false; rnd(); } },
         sites.map(s => el('option', { value: s.id, selected: s.id === S.daily.site }, s.name + (s.status !== '진행' ? ' (' + s.status + ')' : ''))))),
@@ -158,40 +168,63 @@ export function viewDaily() {
     stat('업체(외주)', won(t.vendor)),
     stat('장비', won(t.eq) + ' · ' + t.eqN + '대')));
 
-  /* ---------- ① 오늘 현장 사진 1장 ---------- */
+  /* ---------- ① 오늘 현장 사진 (여러 장 · 최대 15장 · 사진별 한 줄 메모) ---------- */
   const photoBox = el('div', { style: 'margin-top:8px' });
+  const activePhotos = () => draft.photos.filter(p => !p.removed);
+  const photoCount = () => activePhotos().length + draft.newPhotos.length;
   const drawPhoto = () => {
     photoBox.replaceChildren();
-    if (draft.photoPreview) {
-      photoBox.append(el('img', { src: draft.photoPreview, alt: '오늘 현장 사진', style: 'width:100%;max-height:260px;object-fit:cover;border-radius:12px;border:1px solid var(--line2)' }),
-        el('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
-          el('span', { class: 'chip ok' }, '✓ 사진 첨부됨 · 1장'), el('span', { class: 'ksub' }, draft.photoFile ? draft.photoFile.name : ''),
-          el('button', { type: 'button', class: 'btn sm', id: 'dl-photo-clear', disabled: locked || null, onclick: () => { draft.photoFile = null; draft.photoPreview = null; S.daily.dirty = true; rnd(); } }, '사진 빼기')));
-      return;
+    const total = photoCount();
+    const removed = draft.photos.filter(p => p.removed);
+    const grid = el('div', { class: 'pgrid', id: 'dl-photo-grid' });
+    for (const p of activePhotos()) {
+      const img = el('img', { alt: '현장 사진', loading: 'lazy' });
+      getSignedUrl('site-photos', p.path).then(u => { if (u) img.src = u; }).catch(() => {});
+      grid.append(el('div', { class: 'pcard', 'data-photo-id': p.id, 'data-photo-kind': 'existing' },
+        el('div', { class: 'pthumb2' }, img, el('span', { class: 'pcap' }, '저장됨')),
+        el('input', { class: 'pcapin', type: 'text', value: p.caption, placeholder: '사진 메모 (선택 · 한 줄)', 'aria-label': (p.name || '사진') + ' 한 줄 메모', disabled: locked || null, 'data-photo-cap': p.id,
+          oninput: ev => { p.caption = ev.target.value; S.daily.dirty = true; } }),
+        !locked ? el('button', { type: 'button', class: 'btn sm bad pdel', 'data-photo-del': p.id, 'aria-label': (p.name || '사진') + ' 빼기', onclick: () => { p.removed = true; S.daily.dirty = true; rnd(); } }, '빼기') : null));
     }
-    if (draft.existingPhoto) {
-      const img = el('img', { alt: '오늘 현장 사진', style: 'width:100%;max-height:260px;object-fit:cover;border-radius:12px;border:1px solid var(--line2);background:#F6F7F9' });
-      getSignedUrl('site-photos', draft.existingPhoto.photo_path).then(u => { img.src = u; }).catch(() => {});
-      photoBox.append(img, el('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
-        el('span', { class: 'chip ok' }, '✓ 사진 저장됨 · 1장'), el('span', { class: 'ksub' }, draft.existingPhoto.photo_name || '')));
-      if (!locked) photoBox.append(el('label', { class: 'btn sm filebtn', style: 'margin-top:6px' }, '사진 바꾸기', el('input', { type: 'file', accept: 'image/*', 'data-input': 'dailyPhoto', 'aria-label': '오늘 현장 사진 바꾸기', onchange: ev => onPhotoPick(ev) })));
-      return;
+    for (const p of draft.newPhotos) {
+      grid.append(el('div', { class: 'pcard', 'data-photo-key': p.key, 'data-photo-kind': 'new' },
+        el('div', { class: 'pthumb2' }, el('img', { src: p.preview, alt: p.file.name }), el('span', { class: 'pcap' }, '새 사진')),
+        el('input', { class: 'pcapin', type: 'text', value: p.caption, placeholder: '사진 메모 (선택 · 한 줄)', 'aria-label': p.file.name + ' 한 줄 메모', disabled: locked || null, 'data-photo-cap': p.key,
+          oninput: ev => { p.caption = ev.target.value; S.daily.dirty = true; } }),
+        !locked ? el('button', { type: 'button', class: 'btn sm bad pdel', 'data-photo-del': p.key, 'aria-label': p.file.name + ' 빼기', onclick: () => { try { URL.revokeObjectURL(p.preview); } catch (e) { /* */ } draft.newPhotos.splice(draft.newPhotos.indexOf(p), 1); S.daily.dirty = true; rnd(); } }, '빼기') : null));
     }
-    const inp = el('input', { type: 'file', accept: 'image/*', 'data-input': 'dailyPhoto', id: 'dl-photo', 'aria-label': '오늘 현장 사진', disabled: locked || null, onchange: ev => onPhotoPick(ev) });
-    photoBox.append(el('label', { class: 'photo-drop', for: 'dl-photo' },
-        el('b', null, '사진 찍기 / 파일 선택'), el('span', null, '현장 사진 1장이면 됩니다 (날짜·현장 기록 → 서류 탭 자동 사진대지)'), inp));
+    if (total && grid.children.length) photoBox.append(grid);
+    if (removed.length && !locked) {
+      photoBox.append(el('div', { class: 'note warn', id: 'dl-photo-removed', style: 'margin-top:8px' },
+        '기존 사진 ' + removed.length + '장 삭제 예정 — [현장일보 제출/저장]을 눌러야 지워집니다. ', removed.map(p => el('button', { type: 'button', class: 'btn sm', style: 'margin-left:4px', onclick: () => { p.removed = false; S.daily.dirty = true; rnd(); } }, '＋ ' + (p.name || '사진') + ' 되살리기'))));
+    }
+    if (!locked) {
+      if (total < MAX_DAILY_PHOTOS) {
+        const inp = el('input', { type: 'file', accept: 'image/*', multiple: true, 'data-input': 'dailyPhoto', id: 'dl-photo', 'aria-label': '오늘 현장 사진 여러 장 선택 (최대 15장)', onchange: ev => onPhotoPick(ev) });
+        photoBox.append(total
+          ? el('label', { class: 'btn pri filebtn', id: 'dl-photo-add', for: 'dl-photo', style: 'margin-top:8px' }, '+ 사진 추가 (' + (MAX_DAILY_PHOTOS - total) + '장 더)', inp)
+          : el('label', { class: 'photo-drop', for: 'dl-photo' },
+            el('b', null, '사진 찍기 / 여러 장 선택'), el('span', null, '한 번에 여러 장 선택 · 나중에 추가 업로드 · 최대 15장 (10~15장 권장)'), inp));
+      } else photoBox.append(el('div', { class: 'note ok', id: 'dl-photo-full', style: 'margin-top:8px' }, '사진 ' + MAX_DAILY_PHOTOS + '장을 모두 넣었습니다 (최대 15장). 바꾸려면 한 장을 빼고 다시 추가하세요.'));
+    } else if (!total) photoBox.append(el('div', { class: 'ksub', id: 'dl-photo-none' }, '저장된 현장 사진이 없습니다.'));
   };
   function onPhotoPick(ev) {
-    const f = ev.target.files && ev.target.files[0];
-    if (!f) return;
-    draft.photoFile = f;
-    draft.photoPreview = URL.createObjectURL(f);
+    const files = Array.from(ev.target.files || []).filter(f => !f.type || f.type.startsWith('image/'));
+    ev.target.value = '';
+    if (!files.length) return;
+    const room = MAX_DAILY_PHOTOS - photoCount();
+    if (room <= 0) { flash('현장 사진은 최대 ' + MAX_DAILY_PHOTOS + '장까지 올릴 수 있습니다.', 'warn'); return; }
+    const take = files.slice(0, room);
+    for (const f of take) draft.newPhotos.push({ key: 'new:' + (++photoSeq) + ':' + Date.now(), file: f, preview: URL.createObjectURL(f), caption: '' });
+    if (files.length > room) flash('현장 사진은 최대 ' + MAX_DAILY_PHOTOS + '장까지 — ' + room + '장만 추가하고 나머지 ' + (files.length - room) + '장은 넣지 않았습니다.', 'warn');
     S.daily.dirty = true;
     rnd();
   }
   drawPhoto();
   wrap.append(el('section', { class: 'card', id: 'daily-photo-card' },
-    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '① 오늘 현장 사진 1장'), el('span', { class: 'chip or' }, '필수')),
+    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '① 오늘 현장 사진'),
+      el('span', { class: 'chip ' + (photoCount() ? 'ok' : 'or'), id: 'dl-photo-count' }, photoCount() + ' / ' + MAX_DAILY_PHOTOS + '장 · 필수')),
+    el('div', { class: 'ksub', style: 'margin-top:2px' }, '한 번에 여러 장(10~15장) 고를 수 있고, 나중에 추가 업로드·한 장씩 빼기·사진별 한 줄 메모가 됩니다. 날짜·현장 기록으로 [서류] 탭 사진대지에 자동 반영됩니다.'),
     photoBox));
 
   /* ---------- ② 출역 명부 (개인별) — 기본은 「어제 출역 + 오늘 추가분」만.
@@ -220,7 +253,7 @@ export function viewDaily() {
 
   const wlist = el('div', { id: 'wlist', class: 'wlist' });
   if (!visWorkers.length) wlist.append(el('div', { class: 'empty', id: 'wlist-empty', style: 'padding:10px 2px' },
-    showAllW ? '회사 명부에 근로자가 없습니다 — [근로자 계약]에서 근로자를 등록하세요.'
+    showAllW ? '회사 명부에 근로자가 없습니다 — [근로계약]에서 근로자를 등록하세요.'
       : yCount ? '아직 오늘 출역 명부가 비어 있습니다 — [🔍 노무자 검색·추가]에서 인원을 찾아 추가하거나 [어제 인원 그대로]를 누르세요.'
         : '전일 기록이 없습니다 — [🔍 노무자 검색·추가]로 오늘 투입 인원을 찾아 추가하세요.'));
   for (const w of visWorkers) {
@@ -278,7 +311,7 @@ export function viewDaily() {
     wlist,
     t.ovN ? el('div', { class: 'note warn', id: 'daily-ov-warn', style: 'margin-top:10px' }, '당일 단가 변경 ', el('b', null, t.ovN + '명'),
       ' — 명부 기본 일당은 그대로 두고 오늘 하루만 적용합니다. 제출하면 단가 변경 확인서·임금명세서(§48)에 자동 반영됩니다.') : null,
-    t.people === 0 ? el('div', { class: 'note', id: 'daily-zero-note', style: 'margin-top:10px' }, '직영 출역 0명 — 외주 공정 진행일이면 그대로 제출해도 됩니다 (작업 내용 한 줄만 적으면 저장됩니다).') : null));
+    t.people === 0 ? el('div', { class: 'note', id: 'daily-zero-note', style: 'margin-top:10px' }, '직영 출역 0명 — 외주 공정 진행일이면 그대로 제출해도 됩니다 (작업 내용만 적으면 저장됩니다).') : null));
 
   /* ---------- 회사 DB 검색 · 변동사항 확인 (②-b 카드 → 각 섹션 [검색·추가] 팝업 모달로 통합) ---------- */
   // 전일 미출역·타 현장 인원/장비를 회사 전체 DB(workers·equipment)에서 검색해 불러온다.
@@ -383,7 +416,7 @@ export function viewDaily() {
       el('span', { class: 'tg-m' }, ' · ' + (e.vendor || '업체 미입력') + ' · ' + (e.reg_no || '번호 없음')),
       ' ', el('small', null, num(e.default_amt))));
   });
-  if (!S.data.equipment.length) chipsBox.append(el('span', { class: 'ksub' }, '장비 명부가 비어 있습니다 — [장비임대 계약]에서 장비를 등록하세요.'));
+  if (!S.data.equipment.length) chipsBox.append(el('span', { class: 'ksub' }, '장비 명부가 비어 있습니다 — [장비계약]에서 장비를 등록하세요.'));
   else if (!visEqs.length) chipsBox.append(el('div', { class: 'ksub', id: 'eqchips-empty' }, yEqLines.length
     ? '어제 사용한 장비가 없습니다 — [🔍 장비 검색·추가]에서 오늘 쓸 장비를 찾아 추가하세요.'
     : '전일 기록이 없습니다 — [🔍 장비 검색·추가]로 오늘 투입 장비를 찾아 추가하세요.'));
@@ -409,11 +442,17 @@ export function viewDaily() {
     visEqs.length ? el('div', { class: 'ksub', style: 'margin-top:8px' }, '기본단가 = 일대 단가 또는 월대 ÷ 30. 반일·야근 등으로 다르면 아래 ', el('b', null, '오늘 금액'), ' 한 칸만 고치세요.') : null,
     eqRows));
 
-  /* ---------- ④ 오늘 한 작업 ---------- */
-  const workInp = el('input', { class: 'workline', id: 'dl-work', type: 'text', value: draft.work || '', disabled: locked || null, placeholder: '예: 2층 슬래브 거푸집 조립', 'aria-label': '오늘 한 작업',
-    oninput: ev => { draft.work = ev.target.value; S.daily.dirty = true; } });
-  wrap.append(el('section', { class: 'card' },
-    el('h2', null, '④ 오늘 한 작업 (한 줄)'), workInp));
+  /* ---------- ④ 오늘의 작업 내용 (여러 줄 자유 입력 — 엔터로 줄바꿈) ---------- */
+  const autoGrow = ta => { try { ta.style.height = 'auto'; ta.style.height = Math.min(420, Math.max(132, ta.scrollHeight + 4)) + 'px'; } catch (e) { /* */ } };
+  const workInp = el('textarea', { class: 'workline', id: 'dl-work', rows: '5', value: draft.work || '', disabled: locked || null,
+    placeholder: '예: 2층 슬래브 거푸집 조립\n3층 벽체 철근 배근\n현장 내 자재 정리·양생', 'aria-label': '오늘의 작업 내용 (엔터로 줄을 바꿔 자유롭게 작성)',
+    oninput: ev => { draft.work = ev.target.value; S.daily.dirty = true; autoGrow(ev.target); } });
+  wrap.append(el('section', { class: 'card', id: 'daily-work-card' },
+    el('h2', null, '④ 오늘의 작업 내용'),
+    el('div', { class: 'ksub', style: 'margin:-2px 0 6px' }, '오늘의 작업 내용 (엔터로 줄을 바꿔 자유롭게 작성)'),
+    workInp,
+    el('div', { class: 'ksub', style: 'margin-top:4px' }, '한 줄에 하나씩 적어도 되고 문단으로 적어도 됩니다. 줄바꿈은 저장·보기(확인·마감 포함)에서 그대로 유지됩니다.')));
+  requestAnimationFrame(() => autoGrow(workInp));
 
   /* ---------- 제출 ---------- */
   const sumBox = el('div', { class: 'sumbox', id: 'daily-sum-box' },
@@ -429,9 +468,11 @@ export function viewDaily() {
     const draft0 = S.daily.draft;
     if (!draft0 || draft0.locked) return;
     const tr = dailyTotals(draft0);
-    if (!tr.people && !tr.eqN && !(draft0.work || '').trim()) { flash('직영 출역 0명이어도 작업 내용(한 줄)이 있으면 그대로 저장됩니다 — 작업 내용을 적어 주세요.', 'warn'); return; }
-    if (!draft0.photoFile && !draft0.existingPhoto) {
-      flash('현장 사진 1장이 필요합니다 — 사진을 찍거나 골라 첨부해야 제출됩니다.', 'bad');
+    if (!tr.people && !tr.eqN && !(draft0.work || '').trim()) { flash('직영 출역 0명이어도 작업 내용이 있으면 그대로 저장됩니다 — 오늘의 작업 내용을 적어 주세요.', 'warn'); return; }
+    const activeEx = draft0.photos.filter(p => !p.removed);
+    const photoTotal = activeEx.length + draft0.newPhotos.length;
+    if (!photoTotal) {
+      flash('현장 사진이 필요합니다 — 사진을 1장 이상 올려 주세요 (최대 15장).', 'bad');
       const c = document.getElementById('daily-photo-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
@@ -458,12 +499,33 @@ export function viewDaily() {
       submitBtn.disabled = false; submitBtn.textContent = '현장일보 제출';
       return;
     }
-    // 사진 업로드 → site_photos (사진대지 원천)
-    if (draft0.photoFile) {
-      const up = await uploadSitePhoto({ companyId: S.company.id, siteId: S.daily.site, date: S.daily.date, file: draft0.photoFile, caption: (draft0.work || '').trim() || null, logId: res.logId });
-      if (!up.ok) { flash('현장일보는 저장했지만 사진이 빠졌습니다: ' + up.message + ' — 현장일보를 다시 열어 사진을 올려 주세요.', 'bad'); }
+    // 사진 정리 → site_photos (사진대지 원천): ① 빼기로 표시한 기존 사진 삭제 ② 기존 사진 메모 수정 ③ 새 사진 각각 1행씩 업로드
+    const photoErrors = [];
+    let phDel = 0, phCap = 0, phUp = 0;
+    for (const p of draft0.photos.filter(x => x.removed && x.id)) {
+      const r = await deleteSitePhoto({ id: p.id, photo_path: p.path });
+      if (r.ok) phDel++; else photoErrors.push(r.message);
     }
-    flash('현장일보를 제출했습니다 — 본사 확인 후 확정됩니다.');
+    for (const p of activeEx) {
+      const nextCap = (p.caption || '').trim();
+      if (p.id && nextCap !== String(p.origCaption || '').trim()) {
+        const r = await updateSitePhotoCaption(p.id, nextCap || null);
+        if (r.ok) phCap++; else photoErrors.push(r.message);
+      }
+    }
+    for (let i = 0; i < draft0.newPhotos.length; i++) {
+      const ph = draft0.newPhotos[i];
+      const up = await uploadSitePhoto({ companyId: S.company.id, siteId: S.daily.site, date: S.daily.date, file: ph.file,
+        caption: (ph.caption || '').trim() || null, logId: res.logId, idx: phUp + 1 });
+      if (up.ok) phUp++; else photoErrors.push(up.message);
+    }
+    for (const ph of draft0.newPhotos) { try { URL.revokeObjectURL(ph.preview); } catch (e) { /* */ } }
+    const keptCount = activeEx.length + phUp;
+    if (photoErrors.length) {
+      flash('현장일보는 저장했지만 사진 일부가 빠졌습니다(' + photoErrors.length + '건): ' + photoErrors[0] + ' — 현장일보를 다시 열어 확인해 주세요.', 'bad');
+    } else {
+      flash('현장일보를 제출했습니다 — 사진 ' + keptCount + '장' + (phDel ? ' · 기존 사진 ' + phDel + '장 삭제' : '') + (phCap ? ' · 메모 ' + phCap + '건 수정' : '') + ' · 본사 확인 후 확정됩니다.');
+    }
     S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false;
     await reloadNow();
   }

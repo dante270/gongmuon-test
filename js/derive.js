@@ -1,8 +1,8 @@
 // 파생 값 · 계산 헬퍼 (전부 RLS로 내려온 S.data 기준)
-import { S } from './state.js?v=20261230-5';
-import { sortBy, today, dayDiff, dshort, monthEnd, prevMonth, workDays } from './util.js?v=20261230-5';
-import { safeDocsFor, WBS_TPL } from './config.js?v=20261230-5';
-import { live, monthCost, siteOutlook, CHG_DONE } from './cost.js?v=20261230-5';
+import { S } from './state.js?v=20261230-6';
+import { sortBy, today, dayDiff, dshort, monthEnd, prevMonth, workDays } from './util.js?v=20261230-6';
+import { safeDocsFor, WBS_TPL } from './config.js?v=20261230-6';
+import { live, monthCost, siteOutlook, CHG_DONE } from './cost.js?v=20261230-6';
 
 export const isHQ = () => !!(S.membership && S.membership.role === 'hq');
 export const isExec = () => !!(S.membership && S.membership.role === 'exec');   // 대표 · 보기 전용(읽기만)
@@ -33,6 +33,39 @@ export const managerMembers = () => S.data.members.filter(m => m.role === 'manag
 
 export const workerById = id => S.data.workers.find(w => w.id === id) || null;
 export const equipmentById = id => S.data.equipment.find(e => e.id === id) || null;
+
+/* ===================== v=20261230-6 — 근로계약 판정은 (근로자 × 현장 × 월) 기준 =====================
+   · 과거분 예외(legacy_exempt): 과거 종료분의 미작성 건을 '서명 완료'와 섞지 않고 별도 상태로 둔다.
+     - labor_contract_exemptions 표의 행(worker_id·site_id·contract_month) 또는
+     - labor_contracts 행에 status='legacy_exempt' / exception_reason / wage_breakdown.legacy_exempt 같은 표시가 있으면 예외로 인정(하위호환). */
+export const isLegacyExemptContract = c => !!(c && (c.status === 'legacy_exempt' || c.exception_reason || (c.note && /legacy_exempt|과거분\s*예외/.test(String(c.note))) || (c.wage_breakdown && c.wage_breakdown.legacy_exempt === true)));
+export const contractOf = (workerId, siteId, month) => (S.data.laborContracts || []).find(c => c.worker_id === workerId && c.site_id === siteId && c.contract_month === month) || null;
+// 진짜 서명 완료된 계약서만 (과거분 예외 행은 제외)
+export const signedContractOf = (workerId, siteId, month) => { const c = contractOf(workerId, siteId, month); return c && !isLegacyExemptContract(c) ? c : null; };
+export const exemptionOf = (workerId, siteId, month) => (S.data.laborExemptions || []).find(e => e.worker_id === workerId && e.site_id === siteId && e.contract_month === month) || null;
+export const isLegacyExempt = (workerId, siteId, month) => !!(exemptionOf(workerId, siteId, month) || isLegacyExemptContract(contractOf(workerId, siteId, month)));
+// 같은 달 타 원장에서 실제 서명한 계약서 (현장이 바뀌면 그 현장 계약서를 새로 써야 한다)
+export const otherSiteSignedContract = (workerId, siteId, month) => (S.data.laborContracts || [])
+  .filter(c => c.worker_id === workerId && c.contract_month === month && c.site_id !== siteId && !isLegacyExemptContract(c))
+  .sort((a, b) => String(b.signed_at || b.created_at || '').localeCompare(String(a.signed_at || a.created_at || '')))[0] || null;
+// 이 현장·이 달 근로계약 대상: 그 달 이 현장에 출역(실투입) · 이 현장·이 달 계약/예외 있음 · 주 현장이 이 현장인 활성 근로자
+export function siteLaborRoster(siteId, month) {
+  const worked = new Set();
+  const logIds = new Set((S.data.dailyLogs || []).filter(l => l.site_id === siteId && String(l.log_date).startsWith(month)).map(l => l.id));
+  for (const w of (S.data.logWorkers || [])) {
+    if (logIds.has(w.log_id) && (Number(w.work_qty) || 0) > 0 && (w.worker_id || w.name)) worked.add(w.worker_id || ('n:' + w.name));
+  }
+  const hasC = new Set((S.data.laborContracts || []).filter(c => c.site_id === siteId && c.contract_month === month).map(c => c.worker_id).filter(Boolean));
+  const hasE = new Set((S.data.laborExemptions || []).filter(e => e.site_id === siteId && e.contract_month === month).map(e => e.worker_id).filter(Boolean));
+  const out = [], seen = new Set();
+  for (const w of rosterWorkers()) {
+    const hit = worked.has(w.id) || hasC.has(w.id) || hasE.has(w.id) || (w.site_id === siteId && w.active !== false);
+    if (!hit) continue;
+    if (w.pay_type === '업체' && !hasC.has(w.id) && !worked.has(w.id)) continue;
+    if (seen.has(w.id)) continue; seen.add(w.id); out.push(w);
+  }
+  return out;
+}
 
 export const logBySiteDate = (sid, date) => S.data.dailyLogs.find(l => l.site_id === sid && l.log_date === date) || null;
 export const logWorkersOf = logId => S.data.logWorkers.filter(w => w.log_id === logId);
