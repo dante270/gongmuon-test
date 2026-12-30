@@ -6,12 +6,12 @@
 //   · [+ 신규 장비 등록·계약] = 기본정보 등록(createEquipment, 회사 DB 자동 등록) + 이 현장 계약서 작성 원스톱(openNewEquipModal)
 //   · [계약서 보기] = 작성된 계약서 전문 팝업(openEquipContractModal) — 인쇄/PDF · 전달 3종(대표는 열람·인쇄/PDF만)
 //   · 사업주(임차인) 5개 정보(S.company) 자동 · 장비(임대인)·운전원·단가 자동 채움 · DB 스키마 변경 없음
-import { S } from '../state.js?v=20261230-8';
-import { el, dshort, dlabel, today, won, num, unc, moneyInput, flash, openModal, closeModal, deliveryButtons } from '../util.js?v=20261230-8';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, who } from '../derive.js?v=20261230-8';
-import { live } from '../cost.js?v=20261230-8';
-import { insertRow, createEquipment } from '../data.js?v=20261230-8';
-import { render, reloadNow } from '../shell.js?v=20261230-8';
+import { S } from '../state.js?v=20261231-1';
+import { el, dshort, dlabel, today, won, num, unc, moneyInput, flash, openModal, closeModal, deliveryButtons } from '../util.js?v=20261231-1';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, who } from '../derive.js?v=20261231-1';
+import { live } from '../cost.js?v=20261231-1';
+import { insertRow, createEquipment } from '../data.js?v=20261231-1';
+import { render, reloadNow } from '../shell.js?v=20261231-1';
 
 const BASIS = ['일대', '월대'];
 const BURDEN = ['임차인', '임대인'];
@@ -64,21 +64,12 @@ export function equipContractsEntry() {
   const listSite = sites.some(s => s.id === S.masters.equipListSite) ? S.masters.equipListSite : sites[0].id;
   S.masters.equipListSite = listSite;
   const ro = isExec();
-  return el('section', { class: 'card', id: 'eq-entry-card' },
-    el('div', { class: 'hd' },
-      el('div', { class: 'lc-hd' },
-        el('div', null,
-          el('h2', { style: 'margin:0' }, '장비계약'),
-          el('div', { class: 'sub' }, '현장을 고른 뒤 회사 DB에서 장비를 불러오거나 신규 장비 등록·계약으로 바로 건설기계 임대차계약서를 작성합니다. 등록·작성된 장비는 아래 이 현장 장비계약 목록에 모입니다.')),
-        el('label', { class: 'f' }, '장비계약 현장',
-          el('select', { id: 'eq-list-site', 'aria-label': '장비계약 현장', onchange: e => { S.masters.equipListSite = e.target.value; render(); } },
-            sites.map(s => el('option', { value: s.id, selected: s.id === listSite }, s.name)))))),
-    el('div', { class: 'row', style: 'margin:0 12px 12px;gap:8px;align-items:center' },
-      ro ? null : el('button', { type: 'button', class: 'btn sm pri', id: 'eqc-search', onclick: () => openEquipPicker(listSite) }, '🔍 장비 불러오기'),
-      ro ? null : el('button', { type: 'button', class: 'btn sm pri', id: 'eq-new-contract', onclick: () => openNewEquipModal(listSite) }, '+ 신규 장비 등록·계약'),
-      el('span', { class: 'ksub', id: 'eq-entry-hint', style: 'flex:1 1 220px;min-width:0' }, ro
-        ? '대표 · 보기 전용 — 장비계약 목록 열람과 계약서 보기·인쇄/PDF만 할 수 있습니다.'
-        : '불러오기 = 회사 전체 DB 검색 → 기본정보 자동 채움 → 바뀐 항목만 수정 → 계약서 보기·인쇄/PDF·전달 / 신규 장비 등록·계약 = 기본정보 등록과 이 현장 장비계약서 작성을 한 번에(회사 DB 자동 등록)')));
+  // 시제품 v4.17 — 상단 제목 블록 없이 현장 선택·[🔍 장비 불러오기] 한 줄 필터만.
+  return el('div', { class: 'expfbar', id: 'eq-entry-card' },
+    el('label', null, '현장 ', el('select', { id: 'eq-list-site', 'aria-label': '장비계약 현장', onchange: e => { S.masters.equipListSite = e.target.value; render(); } },
+      sites.map(s => el('option', { value: s.id, selected: s.id === listSite }, s.name)))),
+    ro ? null : el('button', { type: 'button', class: 'btn sm pri', id: 'eqc-search', onclick: () => openEquipPicker(listSite) }, '🔍 장비 불러오기'),
+    el('span', { class: 'ksub', id: 'eq-entry-hint' }, ro ? '대표 · 보기 전용 — 계약서 보기·인쇄/PDF만 할 수 있습니다.' : '불러오기 = 회사 전체 DB 검색 → 기본정보 자동 채움 → 계약서 작성'));
 }
 
 /* ===================== [🔍 장비 불러오기] — 회사 전체 DB 장비 검색 팝업 ===================== */

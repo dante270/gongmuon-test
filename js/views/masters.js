@@ -1,15 +1,15 @@
 // 명부·현장 관리 탭 — 현장 등록(Starter 한도 안내)·소장 초대/배정·근로자/장비 명부
-import { S } from '../state.js?v=20261230-8';
-import { sb, errorText } from '../client.js?v=20261230-8';
-import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-8';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261230-8';
-import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261230-8';
-import { createWorker, createEquipment, updateRow } from '../data.js?v=20261230-8';
-import { venIn } from './subcon.js?v=20261230-8';
-import { live } from '../cost.js?v=20261230-8';
-import { openEquipContractModal, openEquipContractEditor, equipContractsEntry } from './equip_contract.js?v=20261230-8';
-import { openContractModal, laborContractsEntry, contractsSection } from './contracts.js?v=20261230-8';
-import { render, reloadNow } from '../shell.js?v=20261230-8';
+import { S } from '../state.js?v=20261231-1';
+import { sb, errorText } from '../client.js?v=20261231-1';
+import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-1';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261231-1';
+import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261231-1';
+import { createWorker, createEquipment, updateRow } from '../data.js?v=20261231-1';
+import { venIn } from './subcon.js?v=20261231-1';
+import { live } from '../cost.js?v=20261231-1';
+import { openEquipContractModal, openEquipContractEditor, equipContractsEntry, openNewEquipModal } from './equip_contract.js?v=20261231-1';
+import { openContractModal, laborContractsEntry, contractsSection } from './contracts.js?v=20261231-1';
+import { render, reloadNow } from '../shell.js?v=20261231-1';
 
 export function viewMasters() {
   if (!isHQ() && !isExec() && S.masters.sub === 'sites') S.masters.sub = 'workers';
@@ -336,14 +336,18 @@ export function viewEquipment() {
   const extraIds = new Set((S.equipExtra && S.equipExtra[listSite]) || []);
   const isSiteEq = q => q.site_id === listSite || rentIds.has(q.id) || usedIds.has(q.id) || extraIds.has(q.id);
   const listQs = eqs.filter(isSiteEq);
-  const card = el('section', { class: 'card flat', id: 'eq-list-card' },
-    el('div', { class: 'hd' },
-      el('div', null,
-        el('h2', { style: 'margin:0', id: 'eq-list-title' }, '장비계약 목록 (' + listQs.length + '대)'),
-        el('div', { class: 'sub' }, siteName(listSite) + ' · 선택한 현장에 등록·배정(일대 투입)·계약(일대·월대)된 장비만 표시합니다. 회사 전체 장비 DB는 상단 [🔍 장비 불러오기]에서 찾습니다.' + ((isHQ() || isExec()) ? '' : ' 운전원 연락처는 내 현장에 소속되거나 투입된 장비만 보입니다.')))),
-    el('div', { class: 'row', style: 'margin:0 12px 8px;gap:8px;align-items:center' },
+  const signedEq = 0;
+  const card = el('section', { class: 'card regsec', id: 'reg-equip' },
+    el('div', { class: 'sechead' },
+      el('span', { class: 'secbar', 'aria-hidden': 'true' }), el('span', { class: 'secnum' }, '1'),
+      el('div', { class: 'sectitle' }, el('h2', { class: 'sech2', id: 'eq-list-title' }, '장비 등록 · 임대차계약'),
+        el('span', { class: 'secsub' }, '계약 단가는 현장별·장비별 조건에 맞게 입력 · 일대는 당일 일보에서 체크·금액 확인, 월대는 사용 중일 때만 일보에 올라오고 [반납(철수)]로 종료')),
+      el('div', { class: 'secright' },
+        el('span', { class: 'chip or' }, listQs.length + '대'),
+        (isHQ() || (!isHQ() && !isExec())) ? el('button', { type: 'button', class: 'btn pri sm', id: 'eq-new-contract', onclick: () => openNewEquipModal(listSite) }, '+ 장비등록/계약') : null)),
+    el('div', { class: 'row', style: 'margin-top:6px;gap:8px;align-items:center' },
       el('span', { class: 'ksub', id: 'eq-list-hint', style: 'flex:1 1 220px;min-width:0' },
-        '이 현장에 등록·배정·계약된 장비 ' + listQs.length + '대만 표시합니다. 다른 장비는 상단 [🔍 장비 불러오기]로 회사 전체 DB에서 찾아 계약서를 작성하세요.')),
+        siteName(listSite) + ' · 이 현장에 등록·배정·계약된 장비 ' + listQs.length + '대만 표시합니다. 다른 장비는 [🔍 장비 불러오기]로 회사 전체 DB에서 찾아 계약서를 작성하세요.')),
     !listQs.length ? el('div', { class: 'empty', id: 'eq-empty' }, '이 현장에 등록·배정·계약된 장비가 없습니다. 상단 [🔍 장비 불러오기] 또는 [+ 신규 장비 등록·계약]으로 장비계약서를 작성하세요.')
       : el('div', { class: 'scroll' }, el('table', { id: 'eq-table' },
         el('thead', null, el('tr', null,
@@ -362,7 +366,7 @@ export function viewEquipment() {
             td((q.op_name || '—') + (q.op_phone ? ' · ' + q.op_phone : '')),
             td(chips(links)),
             td(el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
-              el('button', { type: 'button', class: 'btn sm pri', id: 'eq-view-' + q.id, 'aria-label': (q.kind + ' ' + (q.spec || '')).trim() + ' 건설기계 임대차계약서 보기', onclick: () => openEquipContractModal(q.id, listSite) }, '계약서 보기'),
+              el('button', { type: 'button', class: 'btn sm pri', id: 'eq-view-' + q.id, 'aria-label': (q.kind + ' ' + (q.spec || '')).trim() + ' 건설기계 임대차계약서 보기', onclick: () => openEquipContractModal(q.id, listSite) }, '계약서보기'),
               isExec() ? null : el('button', { type: 'button', class: 'btn sm', id: 'eq-write-' + q.id, 'aria-label': (q.kind + ' ' + (q.spec || '')).trim() + ' 장비계약 작성', onclick: () => openEquipContractEditor(q.id, listSite) }, '작성'),
               isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', id: 'eq-del-' + q.id, 'aria-label': q.kind + ' 삭제', onclick: async () => {
                 if (!window.confirm(q.kind + ' ' + (q.reg_no || '') + ' 장비를 지울까요?')) return;

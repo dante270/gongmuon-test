@@ -2,16 +2,18 @@
 //   · 사진을 올리면 품목·수량·단가를 사용자가 눈으로 확인·입력한다 (자동 추출 OCR 은 아직 없음 — 지어내지 않는다).
 //   · [문서 저장] = 확인 중(review) → 사용자가 확인한 뒤 [실행예산에 반영] 을 눌러야만 집행에 들어간다 (무단 자동 반영 금지).
 //   · 반영은 서버 RPC(reflect_receipt_doc): 자재비 → materials, 외주비 → 외주 계약 + 확정 기성. 본사 승인은 확인 탭.
-import { S } from '../state.js?v=20261230-8';
-import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js?v=20261230-8';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js?v=20261230-8';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate } from '../derive.js?v=20261230-8';
-import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js?v=20261230-8';
-import { render, reloadNow } from '../shell.js?v=20261230-8';
+import { S } from '../state.js?v=20261231-1';
+import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js?v=20261231-1';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js?v=20261231-1';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate } from '../derive.js?v=20261231-1';
+import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js?v=20261231-1';
+import { render, reloadNow } from '../shell.js?v=20261231-1';
 
 const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 
 export function viewReceipt() {
+  // 시제품 v4.18: 현장소장은 「경비 등록 → 내가 올린 경비(공무 5분류 소계)」 화면, 본사·대표는 확인·정산 화면
+  if (!isHQ() && !isExec()) return viewReceiptSojang();
   const ro = isExec();   // 대표 · 보기 전용 — 사진·문서 등록, 실행예산 반영·삭제·경비 등록 폼을 숨긴다
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');
@@ -263,3 +265,138 @@ const fg1 = n => (Math.round(n * 10) / 10).toFixed(1);
 function blankForm() {
   return { doc_type: 'statement', target_cat: 'mat', title: '', supplier: '', doc_no: '', doc_date: today(), amount: 0, fields: {}, items: [{ name: '', spec: '', qty: 1, unit: '개', price: 0 }], photoFile: null, photoPreview: null };
 }
+
+
+/* ===================== v=20261231-1 — 시제품 v4.18 「경비·영수증」(현장소장) 이식 =====================
+   · ① 경비 등록 — 결제수단 → 공무 5분류(노무·자재·장비·외주·현장경비)·사용처·금액 → 영수증 사진(필수)
+   · ② 내가 올린 경비 — 본사 확인 상태 · 공급가/VAT/합계 3열 · 공무 5분류 소계
+   · 저장은 기존 Supabase 경로 그대로(expense_receipts · Storage receipts) — uploadReceiptAndInsert() */
+const P_CATS = ['노무', '자재', '장비', '외주', '현장경비'];
+const P_PAYS = [
+  ['법인카드', '회사 법인카드로 결제'],
+  ['개인카드 선결제', '소장 개인카드로 먼저 결제 → 본사 정산'],
+  ['현금·전도금', '현금·전도금에서 지출'],
+];
+const P_TAXFREE = { '노무': 1 };
+const pVat = (amount, cat) => {
+  const t = Math.round(Number(amount) || 0);
+  if (P_TAXFREE[cat]) return { supply: t, vat: 0, total: t };
+  let sup = Math.round(t / 1.1), v = Math.floor(sup * 0.1);
+  if (sup + v < t) { sup += 1; v = Math.floor(sup * 0.1); } else if (sup + v > t) { sup -= 1; v = Math.floor(sup * 0.1); }
+  if (sup + v !== t) v = Math.max(0, t - sup);
+  return { supply: sup, vat: v, total: sup + v };
+};
+const E_FORM = { pay: '', cat: '현장경비', amt: '', memo: '', file: null, preview: null };
+
+function viewReceiptSojang() {
+  const sites = mySites();
+  if (!sites.length) return el('div', { class: 'card empty' }, '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장]에서 소장을 배정하면 여기에 나타납니다.');
+  if (!S.receipt.site || !sites.some(s => s.id === S.receipt.site)) S.receipt.site = sites[0].id;
+  const sid = S.receipt.site;
+  const site = siteById(sid) || {};
+  const f = E_FORM;
+  const wrap = el('div', { class: 'col', id: 'rc-sojang' });
+
+  wrap.append(el('div', null,
+    el('h1', null, '경비·영수증'),
+    el('div', { class: 'sub' }, '현장에서 쓴 돈은 ', el('b', null, '결제수단'), '만 고르고 공무 분류·사용처·금액·영수증 사진을 붙이면 끝. 실행예산 대조와 승인은 본사가 합니다.'),
+    el('div', { class: 'ksub', style: 'margin-top:2px' }, '이번 현장: ', el('b', { style: 'color:var(--ink)' }, site.name || ''))));
+
+  /* ---------- ① 경비 등록 ---------- */
+  const proofBox = el('div', { class: 'proofbox' + (f.file ? ' has' : ''), id: 'expProof' });
+  const drawProof = () => {
+    proofBox.replaceChildren();
+    proofBox.className = 'proofbox' + (f.file ? ' has' : '');
+    if (f.file) {
+      proofBox.append(el('img', { src: f.preview, alt: '영수증 사진' }),
+        el('div', { class: 'pm' }, el('b', null, '영수증 사진 첨부됨'), el('span', null, f.file.name)),
+        el('label', { class: 'btn sm filebtn' }, '다른 사진', el('input', { type: 'file', accept: 'image/*', id: 'exp-photo', 'aria-label': '영수증 사진 다시 선택', onchange: ev => onPick(ev) })),
+        el('button', { type: 'button', class: 'btn sm', id: 'btn-exp-clear', onclick: () => { f.file = null; f.preview = null; render(); } }, '빼기'));
+    } else {
+      proofBox.append(el('div', { class: 'pm' }, el('b', null, '영수증 사진 첨부 *'), el('span', null, '사진 찍기 / 파일 선택')),
+        el('label', { class: 'btn sm filebtn' }, '사진 선택', el('input', { type: 'file', accept: 'image/*', id: 'exp-photo', 'aria-label': '영수증 사진 선택', onchange: ev => onPick(ev) })));
+    }
+  };
+  const onPick = ev => { const file = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!file) return; f.file = file; f.preview = URL.createObjectURL(file); render(); };
+
+  const payBtns = P_PAYS.map(([v, sub], i) => el('button', { type: 'button', class: 'payseg-b', id: 'payopt-' + i, 'aria-pressed': String(f.pay === v), onclick: () => { f.pay = v; render(); } },
+    el('b', null, v), el('span', null, sub)));
+  const amtInp = el('input', { id: 'exAmt', type: 'number', inputmode: 'numeric', min: '0', step: '1000', value: f.amt, placeholder: '예: 38000', 'aria-label': '금액 (원 · VAT 포함)', oninput: e => { f.amt = e.target.value; } });
+  const memoInp = el('input', { id: 'exMemo', type: 'text', value: f.memo, placeholder: '예: 철근공 5명 중식 (김밥·음료)', 'aria-label': '사용처 (내용)', oninput: e => { f.memo = e.target.value; } });
+  const catSel = el('select', { id: 'exCat', 'aria-label': '공무 분류', onchange: e => { f.cat = e.target.value; } },
+    P_CATS.map(c => el('option', { value: c, selected: f.cat === c }, c)));
+  const addBtn = el('button', { type: 'button', class: 'btn pri big', id: 'btn-add-exp', style: 'width:100%', onclick: async () => {
+    if (!f.pay) { flash('결제수단을 먼저 고르세요.', 'warn'); return; }
+    const amt = Math.round(Number(f.amt) || 0);
+    if (!(amt > 0)) { flash('금액을 입력해 주세요.', 'warn'); amtInp.focus(); return; }
+    if (!String(f.memo || '').trim()) { flash('사용처(내용)를 입력해 주세요.', 'warn'); memoInp.focus(); return; }
+    if (!f.file) { flash('영수증 사진을 첨부해 주세요.', 'warn'); return; }
+    addBtn.disabled = true; addBtn.textContent = '등록 중…';
+    const res = await uploadReceiptAndInsert({ companyId: S.company.id, siteId: sid, logId: null, date: today(), cat: f.cat, amount: amt, pay: f.pay, memo: String(f.memo).trim(), file: f.file });
+    addBtn.disabled = false; addBtn.textContent = '경비 등록';
+    if (!res.ok) { flash(res.message, 'bad'); return; }
+    flash(f.cat + ' ' + won(amt) + ' 경비를 등록했습니다 — 본사 확인 대기로 올라갔습니다.');
+    f.pay = ''; f.amt = ''; f.memo = ''; f.file = null; f.preview = null; f.cat = '현장경비';
+    await reloadNow();
+  } }, '경비 등록');
+  drawProof();
+  wrap.append(el('section', { class: 'card', id: 'sec-exp-add' },
+    el('div', { class: 'sechead' }, el('span', { class: 'secbar', 'aria-hidden': 'true' }), el('span', { class: 'secnum' }, '1'),
+      el('div', { class: 'sectitle' }, el('h2', { class: 'sech2' }, '경비 등록'), el('span', { class: 'secsub' }, '① 결제수단 → ② 공무 분류(노무·자재·장비·외주·현장경비)·사용처·금액 → ③ 영수증 사진')),
+      el('div', { class: 'secright' }, el('span', { class: 'chip or' }, '1분 컷'))),
+    el('div', { class: 'mlbl', style: 'margin-bottom:6px' }, '결제수단 *'),
+    el('div', { class: 'payseg', role: 'group', 'aria-label': '결제수단' }, payBtns),
+    el('div', { class: 'expform2' },
+      el('label', null, '공무 분류', catSel),
+      el('label', null, el('span', null, '금액 (원 · VAT 포함) *'), amtInp),
+      el('label', { class: 'ex-memo' }, el('span', null, '사용처 (내용) *'), memoInp)),
+    proofBox,
+    el('div', { class: 'row', style: 'margin-top:12px' }, addBtn),
+    el('div', { class: 'ksub', style: 'margin-top:6px' }, '공무 5분류(노무·자재·장비·외주·현장경비)만 고르면 실행예산 5분류에 그대로 귀속됩니다 — 노무는 비과세(VAT 0원), 나머지는 과세(VAT 10% 원미만 절사)입니다. 등록하면 본사 「확인·마감」으로 올라갑니다.')));
+
+  /* ---------- ② 내가 올린 경비 ---------- */
+  const list = S.data.receipts.filter(r => r.site_id === sid).slice().sort((a, b) => String(b.spent_date || '').localeCompare(String(a.spent_date || '')) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const stChip = st => st === 'ok' ? el('span', { class: 'chip ok' }, '정산 승인') : st === 'rej' ? el('span', { class: 'chip bad' }, '수정 요청') : el('span', { class: 'chip warn' }, '본사 확인 대기');
+  const rows = list.map(x => {
+    const cat = P_CATS.includes(x.cat) ? x.cat : '현장경비';
+    const v = pVat(x.amount, cat);
+    const free = !!P_TAXFREE[cat];
+    return el('tr', { 'data-exp': x.id },
+      el('td', null, dayFmtShort(x.spent_date)),
+      el('td', null, el('span', { class: 'chip ' + (x.pay === '법인카드' ? 'or' : (x.pay === '개인카드 선결제' ? 'warn' : '')) }, x.pay || '—')),
+      el('td', null, el('b', null, cat)),
+      el('td', { class: 'wrap' }, x.memo || ''),
+      el('td', { class: 'n' }, num(v.supply)),
+      el('td', { class: 'n' }, free ? el('span', { class: 'chip ok' }, '비과세 0') : num(v.vat)),
+      el('td', { class: 'n' }, el('b', null, num(v.total) + '원')),
+      el('td', null, stChip(x.status)),
+      el('td', null, x.receipt_path ? el('button', { type: 'button', class: 'btn sm', id: 'exp-photo-view-' + x.id, onclick: async () => { try { const u = await getSignedUrl('receipts', x.receipt_path); if (u) window.open(u, '_blank', 'noopener'); } catch (e) { flash('영수증을 열지 못했습니다.', 'warn'); } } }, '영수증') : el('span', { class: 'ksub' }, '—')));
+  });
+  // 공무 5분류 소계
+  const map = {};
+  P_CATS.forEach(c => { map[c] = { n: 0, supply: 0, vat: 0, total: 0 }; });
+  list.forEach(x => { const cat = P_CATS.includes(x.cat) ? x.cat : '현장경비'; const v = pVat(x.amount, cat); map[cat].n++; map[cat].supply += v.supply; map[cat].vat += v.vat; map[cat].total += v.total; });
+  const tot = { n: 0, supply: 0, vat: 0, total: 0 };
+  const sumRows = P_CATS.map(c => { const r = map[c]; tot.n += r.n; tot.supply += r.supply; tot.vat += r.vat; tot.total += r.total;
+    return el('tr', { 'data-cat': c }, el('td', null, el('b', null, c), P_TAXFREE[c] ? el('span', { class: 'chip ok' }, '비과세') : null), el('td', { class: 'n' }, r.n + '건'), el('td', { class: 'n' }, num(r.supply)), el('td', { class: 'n' }, num(r.vat)), el('td', { class: 'n' }, el('b', null, num(r.total)))); });
+  wrap.append(el('section', { class: 'card', id: 'sec-exp-my' },
+    el('div', { class: 'sechead' }, el('span', { class: 'secbar', 'aria-hidden': 'true' }), el('span', { class: 'secnum' }, '2'),
+      el('div', { class: 'sectitle' }, el('h2', { class: 'sech2' }, '내가 올린 경비'), el('span', { class: 'secsub' }, '본사 확인 상태 · 공무 5분류(노무·자재·장비·외주·현장경비) · 공급가/VAT/합계 3열')),
+      el('div', { class: 'secright' }, el('span', { class: 'ksub' }, list.length + '건'))),
+    (() => {
+      if (!list.length) return el('div', { class: 'empty' }, '아직 올린 경비가 없습니다 — 위에서 첫 경비를 등록하세요.');
+      const tbl = el('div', { class: 'scroll' }, el('table', { class: 'tbl', id: 'exp-my-table' },
+        el('thead', null, el('tr', null, el('th', null, '일자'), el('th', null, '결제수단'), el('th', null, '공무분류'), el('th', null, '사용처'), el('th', { class: 'n' }, '공급가액'), el('th', { class: 'n' }, '부가세 (10%)'), el('th', { class: 'n' }, '합계 (VAT 포함)'), el('th', null, '상태'), el('th', null, ''))),
+        el('tbody', null, rows)));
+      const totRow = el('tr', { class: 'accttot' }, el('td', null, el('b', null, '합계')), el('td', { class: 'n' }, tot.n + '건'),
+        el('td', { class: 'n' }, el('b', null, num(tot.supply))), el('td', { class: 'n' }, el('b', null, num(tot.vat))), el('td', { class: 'n' }, el('b', null, num(tot.total))));
+      const sum = el('div', { class: 'acctsum', id: 'exp-my-acctsum' },
+        el('div', { class: 'mlbl' }, '공무 5분류 소계 (노무 · 자재 · 장비 · 외주 · 현장경비 · ' + tot.n + '건)'),
+        el('div', { class: 'scroll' }, el('table', { class: 'tbl exp-acct-sum-tbl' },
+          el('thead', null, el('tr', null, el('th', null, '공무분류'), el('th', { class: 'n' }, '건수'), el('th', { class: 'n' }, '공급가'), el('th', { class: 'n' }, 'VAT'), el('th', { class: 'n' }, '합계 (VAT 포함)'))),
+          el('tbody', null, sumRows.concat([totRow])))));
+      return [tbl, sum];
+    })()));
+  return wrap;
+}
+const dayFmtShort = s => { const v = String(s || '').slice(5); if (!v) return '—'; const [m, d] = v.split('-').map(Number); return m + '/' + d; };

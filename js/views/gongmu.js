@@ -1,15 +1,15 @@
 // 안전관리비 탭 (v4.6) — 관급·적용 현장의 안전관리비 집행과 증빙(개인보호구 5종 / 시설·기타 4종) Storage 업로드·Signed URL 미리보기
 //   · 현장 정책 스위치 「안전관리비 정산 관리」가 미적용이면 누락 경고를 띄우지 않고 [정산 관리 켜기] 버튼만 제공한다 (기존 데이터 보존).
 //   · v2.1 의 협력업체(외주)·현장 원가는 [기성·외주·추가공사] 탭으로 옮겼다.
-import { S } from '../state.js?v=20261230-8';
-import { sb, errorText } from '../client.js?v=20261230-8';
-import { insertSafetyItem, setSafetyStatus, deleteSafetyItem, updateRow } from '../data.js?v=20261230-8';
-import { el, col, stat, dlabel, today, won, num, vatOf, unc, moneyInput, flash } from '../util.js?v=20261230-8';
-import { isHQ, isExec, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261230-8';
-import { SAFE_CATS, safeDocsFor } from '../config.js?v=20261230-8';
-import { signedFile } from './media.js?v=20261230-8';
-import { venIn } from './subcon.js?v=20261230-8';
-import { render, reloadNow } from '../shell.js?v=20261230-8';
+import { S } from '../state.js?v=20261231-1';
+import { sb, errorText } from '../client.js?v=20261231-1';
+import { insertSafetyItem, setSafetyStatus, deleteSafetyItem, updateRow } from '../data.js?v=20261231-1';
+import { el, col, stat, dlabel, today, won, num, vatOf, unc, moneyInput, flash } from '../util.js?v=20261231-1';
+import { isHQ, isExec, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261231-1';
+import { SAFE_CATS, safeDocsFor } from '../config.js?v=20261231-1';
+import { signedFile } from './media.js?v=20261231-1';
+import { venIn } from './subcon.js?v=20261231-1';
+import { render, reloadNow } from '../shell.js?v=20261231-1';
 
 export function viewGongmu() {
   const wrap = col();

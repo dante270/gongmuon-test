@@ -1,18 +1,49 @@
 // 일보 탭 (v2.1) — 퇴근 전 30초 컷: ① 현장 사진 여러 장(필수 · 최대 15장 · 사진별 한 줄 메모) → ② [어제 인원 그대로] 개인별 출역 명부 → ③ 장비 칩 + 오늘 금액 1칸 →
 //   ④ 오늘의 작업 내용(여러 줄 textarea, 엔터로 줄바꿈) → 제출. 개인별 원장(성명·직종·소속·공수·적용 일당·금액)은 100% 유지하고,
 //   당일 직종·일당 예외는 명부 기본을 바꾸지 않고 "오늘 하루만" 덮어쓴다 (최저임금 미달 저장 차단 — 2026년 10,320원/시).
-import { S } from '../state.js?v=20261230-8';
-import { saveDailyLog, uploadSitePhoto, getSignedUrl, updateSitePhotoCaption, deleteSitePhoto } from '../data.js?v=20261230-8';
-import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-8';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js?v=20261230-8';
-import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261230-8';
-import { render, ensureDailySite, reloadNow } from '../shell.js?v=20261230-8';
-import { openNewWorkerModal } from './contracts.js?v=20261230-8';
-import { openNewEquipModal } from './equip_contract.js?v=20261230-8';
+import { S } from '../state.js?v=20261231-1';
+import { saveDailyLog, uploadSitePhoto, getSignedUrl, updateSitePhotoCaption, deleteSitePhoto } from '../data.js?v=20261231-1';
+import { el, col, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal, DOW, fmtTime } from '../util.js?v=20261231-1';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, logTotals, rosterWorkers, siteKind, safetyManaged, sitePeriod, managersOfSite, receiptsOfLog, workerFee, siteDone, siteDoneDate } from '../derive.js?v=20261231-1';
+import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261231-1';
+import { render, ensureDailySite, reloadNow, goInput } from '../shell.js?v=20261231-1';
+import { openNewWorkerModal } from './contracts.js?v=20261231-1';
+import { openNewEquipModal } from './equip_contract.js?v=20261231-1';
 
-// v=20261230-6 — 현장 사진은 최대 15장(권장 10~15장)까지. 사진마다 한 줄 메모(선택) 1개.
-export const MAX_DAILY_PHOTOS = 15;
+// 시제품 v4.18: 현장 사진은 장수 제한 없이 여러 장(사진마다 공정 메모 1개).
 let photoSeq = 0;
+
+/* ===================== v=20261230-9 — 시제품(gongmu-on.co.kr) 현장일보 디자인 헬퍼 =====================
+   · dayFmt: 시제품 dlabel 형식 「12/31 (목)」 · eokTxt: 「28.5억원」 · secHead: 파란 세로바+번호 배지 섹션 헤더 · cameraSvg: 점선 사진 박스 카메라 아이콘 */
+const dayFmt = s => {
+  if (!s) return '';
+  const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return String(s);
+  return m + '/' + d + ' (' + DOW[new Date(y, m - 1, d).getDay()] + ')';
+};
+const mdOfIso = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? String(iso).slice(0, 10) : (d.getMonth() + 1) + '/' + d.getDate(); };
+const eokTxt = n => {
+  n = Number(n) || 0;
+  if (n >= 1e8) return (Math.round(n / 1e7) / 10) + '억원';
+  if (n >= 1e4) return Math.round(n / 1e4).toLocaleString('ko-KR') + '만원';
+  return num(n) + '원';
+};
+function secHead(num, title, sub, right) {
+  return el('div', { class: 'sechead' },
+    el('span', { class: 'secbar', 'aria-hidden': 'true' }),
+    el('span', { class: 'secnum' }, String(num)),
+    el('div', { class: 'sectitle' }, el('h2', { class: 'sech2' }, title), sub ? el('span', { class: 'secsub' }, sub) : null),
+    right ? el('div', { class: 'secright' }, right) : null);
+}
+function cameraSvg() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', 'M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z');
+  svg.append(path);
+  return svg;
+}
 
 /* ===================== 초안 (명부 + 어제/저장된 일보) ===================== */
 
@@ -112,15 +143,156 @@ export const isOverride = w => !!w.present && (w.job !== w.base_job || Number(w.
 
 /* ===================== 화면 ===================== */
 
+
+/* ===================== v=20261231-1 — 시제품 v4.18 현장일보 헬퍼 =====================
+   · sitebarNode: 상단 한 줄 칩 바(현장 선택/구분/공기/D-day/도급/날짜) — 현장소장 입력·오늘 현황·본사 목록 공용
+   · dayDetailNode: 일보 한 건 상세(출역·장비·경비·작업·사진·이력)
+   · sojangStatusNode: 「본사 확인 결과」 최근 5건 — 확정 전 [수정하기], 확정 건 수정 불가
+   · dailyTodayStatus: v4.18 「오늘 일보」 상태 카드 — 확정 전 [오늘 일보 수정하기] 로 제출본 그대로 다시 고쳐 재제출 */
+function sitebarNode(sites, site, date, managerMode) {
+  const pp = sitePeriod(site);
+  const mgrNames = managersOfSite(site.id).map(x => x.member && x.member.name).filter(Boolean);
+  const jobBits = [];
+  if (managerMode && mgrNames.length) jobBits.push(el('span', null, el('b', null, mgrNames.join(', ') + ' 소장')));
+  if (Number(site.amount) > 0) jobBits.push(el('span', null, '도급 ' + eokTxt(site.amount)));
+  const pick = managerMode
+    ? el('span', { class: 'sitchip sel', id: 'dl-site-chip' },
+        el('select', { id: 'dl-site', 'aria-label': '현장 선택', onchange: e => { S.daily.site = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.editing = false; S.daily.date = today(); render(); } },
+          sites.map(s => el('option', { value: s.id, selected: s.id === S.daily.site }, s.name + (s.status !== '진행' ? ' (' + s.status + ')' : '')))))
+    : el('span', { style: 'display:inline-flex;flex-wrap:wrap;gap:6px' },
+        sites.map(s => el('button', { type: 'button', class: 'sitchip', id: 'dl-schip-' + s.id, 'aria-pressed': String(s.id === S.daily.site),
+          onclick: () => { S.daily.site = s.id; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.editing = false; render(); } }, el('b', null, s.name))));
+  return el('div', { class: 'sitebar', id: 'dl-sitebar' },
+    pick,
+    el('span', { class: 'sitejob', id: 'sitejob' },
+      el('span', { class: 'chip' + (siteKind(site) === '관급' ? ' or' : ''), id: 'dl-kind-chip' }, siteKind(site)),
+      !safetyManaged(site) ? el('span', { class: 'chip', id: 'dl-safety-chip' }, '안전관리비 미적용') : null,
+      pp.has ? el('span', { class: 'sitedates', id: 'dl-dates' },
+        el('span', { class: 'sd-lbl' }, '착공'), el('b', null, site.start_date), el('span', { class: 'sd-t' }, '~'),
+        el('span', { class: 'sd-lbl' }, pp.done ? '준공완료' : '준공'), el('b', null, pp.done && pp.doneDate ? pp.doneDate : site.end_date)) : null,
+      (pp.has || pp.done) ? el('span', { class: 'ddayb ' + pp.cls, id: 'dl-dday' }, pp.badge) : null,
+      (pp.has || pp.done) ? el('span', { class: 'elapb', id: 'dl-elap' }, pp.elapTxt) : null,
+      jobBits.length ? el('span', { class: 'ksub jobmgr', id: 'dl-mgr' }, jobBits.flatMap((b, i) => (i ? [' · ', b] : [b]))) : null,
+      managerMode ? el('label', { class: 'datepick', for: 'dl-date' }, el('span', { class: 'sd-lbl' }, '날짜'),
+        el('input', { id: 'dl-date', type: 'date', value: date, max: today(), 'aria-label': '현장일보 날짜 선택',
+          onchange: e => { if (e.target.value) { S.daily.date = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.editing = false; render(); } } })) : null));
+}
+
+function dayDetailNode(log) {
+  const lw = logWorkersOf(log.id).filter(w => (Number(w.work_qty) || 0) > 0);
+  const le = logEquipmentOf(log.id);
+  const exps = receiptsOfLog(log.id);
+  const rows = lw.map(w => {
+    const ov = w.is_wage_override || w.is_override || (w.job && w.base_job && w.job !== w.base_job) || (Number(w.base_wage) && Number(w.wage) !== Number(w.base_wage));
+    return el('tr', null, el('td', null, el('b', null, w.name)), el('td', null, w.job || '', ov ? el('span', { class: 'chip warn' }, '단가 변경') : null, w.is_manual ? el('span', { class: 'chip or' }, '명부 외') : null),
+      el('td', null, w.pay_type === '직영' ? '직영' : (w.org || w.pay_type || '')), el('td', { class: 'n' }, fg(w.work_qty)), el('td', { class: 'n' }, num(w.wage)), el('td', { class: 'n' }, num(Math.round((Number(w.work_qty) || 0) * (Number(w.wage) || 0)))));
+  });
+  const eqs = le.map(x => el('tr', null, el('td', null, eqDisplay(x)), el('td', null, x.vendor || ''), el('td', null, x.monthly ? '월대' : '일대'), el('td', { class: 'n' }, num(x.amount))));
+  const expRows = exps.map(x => el('div', { class: 'row between', style: 'border-top:1px dashed var(--line);padding:6px 0' },
+    el('span', null, el('b', null, x.cat || '경비'), ' · ' + (x.memo || '') + ' ', el('span', { class: 'chip ' + (x.status === 'ok' || x.status === 'approved' ? 'ok' : x.status === 'rej' ? 'bad' : 'warn') }, x.status === 'ok' || x.status === 'approved' ? '확정' : x.status === 'rej' ? '반려' : '확인 대기')),
+    el('span', null, el('b', null, won(x.amount)))));
+  const hist = (log.history || []).map(h => el('div', { class: 'ksub' }, (h.at || '') + ' · ' + (h.who || '') + ' · ' + (h.act || '')));
+  return el('div', { class: 'detailbox' },
+    rows.length ? el('div', { class: 'scroll' }, el('table', { class: 'tbl ctable' }, el('thead', null, el('tr', null, el('th', null, '성명'), el('th', null, '직종'), el('th', null, '소속'), el('th', { class: 'n' }, '공수'), el('th', { class: 'n' }, '일당'), el('th', { class: 'n' }, '지급액'))), el('tbody', null, rows))) : el('div', { class: 'ksub' }, '출역 없음'),
+    eqs.length ? el('div', { class: 'scroll', style: 'margin-top:6px' }, el('table', { class: 'tbl ctable' }, el('thead', null, el('tr', null, el('th', null, '장비'), el('th', null, '업체'), el('th', null, '구분'), el('th', { class: 'n' }, '금액'))), el('tbody', null, eqs))) : null,
+    expRows.length ? el('div', { style: 'margin-top:6px' }, el('div', { class: 'ksub', style: 'font-weight:800;color:var(--ink)' }, '현장 경비'), expRows) : null,
+    (log.work || log.note) ? el('div', { class: 'ksub', style: 'margin-top:6px' }, '작업: ', el('b', { style: 'color:var(--ink);white-space:pre-line' }, log.work || '—'), log.note ? ' · ' + log.note : '', ' · 날씨 ' + (log.weather || '—')) : null,
+    el('div', { class: 'ksub', style: 'margin-top:4px' }, '현장 사진 ' + S.data.sitePhotos.filter(p => p.log_id === log.id).length + '장'),
+    hist.length ? el('div', { style: 'margin-top:6px' }, hist) : null);
+}
+
+function sojangStatusNode(sid) {
+  const list = S.data.dailyLogs.filter(l => l.site_id === sid)
+    .slice().sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 5);
+  const rows = list.map(l => {
+    const lt = logTotals(l.id);
+    const pill = l.status === 'confirmed' ? el('span', { class: 'chip ok' }, '확정') : l.status === 'entered' ? el('span', { class: 'chip warn' }, '본사 확인 대기') : el('span', { class: 'chip bad' }, '수정 요청');
+    return el('div', { class: 'row between resrow', 'data-log-id': l.id, 'data-log-status': l.status, style: 'border-top:1px dashed var(--line);padding:8px 0;gap:6px' },
+      el('span', { class: 'resl' }, pill, ' ', el('b', null, dayFmt(l.log_date)), ' ', el('span', { class: 'ksub' }, lt.headcount + '명 · ' + fg(lt.gongsu) + '공수 · 노무비 ' + num(lt.labor) + '원')),
+      l.status === 'confirmed' ? el('span', { class: 'ksub' }, '확정 완료 · 수정 불가')
+        : el('button', { type: 'button', class: 'btn pri sm', id: 'dl-res-go-' + l.id, 'data-reedit': l.status,
+            onclick: () => { S.daily.date = l.log_date; S.daily.site = l.site_id; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.editing = true; render(); } }, '수정하기'));
+  });
+  return el('section', { class: 'card', id: 'sec-d-result' },
+    secHead('↺', '본사 확인 결과', '최근 일보 5건 — 본사 확정 전에는 [수정하기]로 제출본을 그대로 고쳐 다시 제출, 확정 후에는 수정 불가', el('span', { class: 'ksub' }, list.length + '건')),
+    rows.length ? el('div', { id: 'dl-res-list' }, rows) : el('div', { class: 'ksub' }, '아직 제출한 일보가 없습니다.'));
+}
+
+function dailyTodayStatus(sites, site, log) {
+  const t = logTotals(log.id);
+  const eqAll = logEquipmentOf(log.id);
+  const eq = eqAll.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+  const vendor = logWorkersOf(log.id).filter(w => w.pay_type === '업체' && (Number(w.work_qty) || 0) > 0).reduce((a, w) => a + Math.round((Number(w.work_qty) || 0) * (Number(w.wage) || 0)), 0);
+  const stConf = log.status === 'confirmed', stRet = log.status === 'returned';
+  const stLbl = stConf ? '본사 확정 완료' : (stRet ? '본사 수정 요청' : '제출 완료 · 본사 확인 대기');
+  const stChip = stConf ? el('span', { class: 'chip ok' }, '확정') : (stRet ? el('span', { class: 'chip bad' }, '수정 요청') : el('span', { class: 'chip warn' }, '확인 대기'));
+  const hist = (log.history || []);
+  const stamps = ['제출 ' + fmtTime(log.created_at || log.submitted_at).replace(/^\d{4}\.\d+\.\d+ /, '')];
+  if (log.updated_at && log.status !== 'confirmed') stamps.push('수정 재제출 ' + fmtTime(log.updated_at).replace(/^\d{4}\.\d+\.\d+ /, ''));
+  const wrap = el('div', { id: 'dl-today-status' },
+    sitebarNode(sites, site, log.log_date, true),
+    el('div', { id: 'dl-head' },
+      el('h1', null, '현장일보 ', el('span', { class: 'h1chip', id: 'dl-h1chip' }, '1분 컷')),
+      el('div', { class: 'daydate', id: 'dl-daydate' }, dayFmt(log.log_date) + ' · ' + (site.name || ''))),
+    el('section', { class: 'card', id: 'sec-d-status' },
+      secHead(1, '오늘 일보 — ' + stLbl, dayFmt(log.log_date) + ' 일보를 제출했습니다',
+        el('span', { style: 'display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap' }, stChip,
+          stConf ? null : el('button', { type: 'button', class: 'btn pri sm', id: 'btn-today-reedit',
+            onclick: () => { S.daily.date = log.log_date; S.daily.site = log.site_id; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.editing = true; render(); } }, '오늘 일보 수정하기'))),
+      stRet ? el('div', { class: 'note bad', id: 'daily-return-note', style: 'margin-top:8px' }, '본사 수정 요청 — ' + (log.return_memo || '내용을 확인해 주세요'),
+        el('div', { class: 'ksub', style: 'margin-top:3px;color:inherit' }, '[오늘 일보 수정하기]로 내용을 고쳐 다시 제출하면 본사 확인 대기로 돌아갑니다.')) : null,
+      el('div', { class: 'pend-nums', style: 'margin-top:2px' },
+        el('span', null, '출역 ', el('b', null, t.headcount + '명')), el('span', null, el('b', null, fg(t.gongsu) + '공수')),
+        el('span', null, '노무비 ', el('b', null, num(t.labor) + '원')), el('span', null, '업체(외주) ', el('b', null, num(vendor) + '원')),
+        el('span', null, '장비 ', el('b', null, eqAll.length + '대 ' + num(eq) + '원'))),
+      el('div', { class: 'ksub', id: 'daily-stamp', style: 'margin-top:6px' }, stamps.join(' · ')),
+      el('details', { style: 'margin-top:8px' }, el('summary', { style: 'list-style:none;cursor:pointer' }, el('span', { class: 'btn sm' }, '제출한 내용 보기')), dayDetailNode(log)),
+      stConf ? el('div', { class: 'note ok', id: 'daily-confirmed-note', style: 'margin-top:8px' }, '확정 완료 · 본사 확인 후 수정 불가 — 본사가 확정한 일보는 수정·재제출할 수 없습니다.')
+        : el('div', { class: 'ksub', style: 'margin-top:8px' }, '본사가 확인하면 「확정」으로 바뀝니다 — 확정 전에는 [오늘 일보 수정하기]를 눌러 제출했던 내용 그대로 고쳐 다시 제출할 수 있습니다.')),
+    sojangStatusNode(log.site_id));
+  return wrap;
+}
+
+function dailyLogList(sites) {
+  if (!S.daily.site || !sites.some(s => s.id === S.daily.site)) S.daily.site = sites[0].id;
+  const site = siteById(S.daily.site) || sites[0];
+  const list = S.data.dailyLogs.filter(l => l.site_id === site.id).slice().sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const m = today().slice(0, 7);
+  const confM = list.filter(l => l.status === 'confirmed' && String(l.log_date).startsWith(m));
+  const pend = list.filter(l => l.status === 'entered').length;
+  const done = (site.status === '준공' || site.site_phase === '준공 완료');
+  const rows = list.map(l => {
+    const lt = logTotals(l.id);
+    let labor = 0, eq = 0;
+    for (const w of logWorkersOf(l.id)) { const q = Number(w.work_qty) || 0; if (q > 0) labor += Math.round(q * (Number(w.wage) || 0)); }
+    for (const e of logEquipmentOf(l.id)) if (!e.monthly) eq += Number(e.amount) || 0;
+    const pill = l.status === 'confirmed' ? el('span', { class: 'chip ok' }, '확정') : l.status === 'entered' ? el('span', { class: 'chip warn' }, '확인 대기') : el('span', { class: 'chip bad' }, '수정 요청');
+    return el('details', { class: 'rowline', 'data-log-id': l.id },
+      el('summary', null, pill, el('span', { class: 'rl-date' }, dayFmt(l.log_date)), el('span', { class: 'rl-main' }, lt.headcount + '명 · ' + fg(lt.gongsu) + '공수'),
+        el('span', { class: 'rl-num' }, '노무비 ', el('b', null, num(labor) + '원'), ' · 장비 ', el('b', null, num(eq) + '원')), el('span', { class: 'rl-chev' })),
+      el('div', { class: 'rl-body' }, dayDetailNode(l)));
+  });
+  const wrap = el('div', { id: 'dl-hq-list' },
+    sitebarNode(sites, site, today(), false),
+    done ? el('div', { class: 'note or donebanner', id: 'daily-done-note', style: 'margin-top:8px' }, el('b', null, '준공 완료 현장 — 추가 정산·열람 모드'), ' · 준공 ' + (siteDoneDate(site) || '—') + ' — 신규 일보 입력은 닫혔고, 과거 일보 열람과 추가 정산·서류 인쇄는 그대로 가능합니다.') : null,
+    el('section', { class: 'card', id: 'sec-log-list' },
+      secHead(1, '일보 목록', '이번 달 확정 ' + confM.length + '일 · 확인 대기 ' + pend + '건 · 최근순 — 한 줄을 누르면 인원·장비·경비 상세', el('span', { class: 'ksub' }, list.length + '건')),
+      rows.length ? el('div', { id: 'dl-log-rows' }, rows) : el('div', { class: 'empty' }, '작업일보가 없습니다.')));
+  return wrap;
+}
+
 export function viewDaily() {
   ensureDailySite();
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' },
     (isHQ() || isExec()) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.'
       : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');
+  if (isHQ() || isExec()) return dailyLogList(sites);
   const site = siteById(S.daily.site) || {};
   const date = S.daily.date || today();
   const log = logBySiteDate(S.daily.site, date);
+  // v4.18 시제품: 오늘 일보가 이미 제출되어 있으면(확정 전) 상태 카드에서 [오늘 일보 수정하기]로 제출본 그대로 다시 연다
+  if (!S.daily.editing && date === today() && log) return dailyTodayStatus(sites, site, log);
   const key = draftKey(S.daily.site, date, log);
   if (!S.daily.draft || (!S.daily.dirty && S.daily.draftFor !== key)) {
     S.daily.draft = buildDraft(site, date, log);
@@ -139,21 +311,15 @@ export function viewDaily() {
   const yWorkers = yLog ? logWorkersOf(yLog.id).filter(w => (Number(w.work_qty) || 0) > 0) : [];
   const yCount = yWorkers.length;
 
-  /* ---------- 머리 ---------- */
-  const statusNode = log
-    ? el('span', null, dlabel(log.log_date) + ' · ', el('span', { class: 'pill ' + log.status }, LOG_STATUS[log.status] || log.status),
-        log.return_memo ? el('span', { style: 'margin-left:8px;color:var(--bad);font-weight:700' }, '본사 메모: ' + log.return_memo) : null)
-    : el('span', null, dlabel(date) + ' · ', el('span', { class: 'pill none' }, '아직 저장 안 함'));
-  wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 100%' },
-      el('h1', { text: '현장일보' }),
-      el('div', { class: 'sub' }, statusNode),
-      el('div', { class: 'ksub', style: 'margin-top:4px' }, '퇴근 전 30초 컷 — 사진 여러 장(최대 15장)을 찍거나 골라 올리고 [어제 인원 그대로] 한 번. 빠진 사람만 체크를 풀고 공수·당일 일당은 바꿀 사람만 눌러 고칩니다. 오늘의 작업 내용은 엔터로 줄을 바꿔 자유롭게 적습니다.')),
-    el('label', { class: 'f', style: 'flex:1 1 420px; max-width:100%' }, '현장',
-      el('select', { id: 'dl-site', onchange: e => { S.daily.site = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } },
-        sites.map(s => el('option', { value: s.id, selected: s.id === S.daily.site }, s.name + (s.status !== '진행' ? ' (' + s.status + ')' : ''))))),
-    el('label', { class: 'f', style: 'flex:0 1 220px; max-width:100%' }, '날짜',
-      el('input', { id: 'dl-date', type: 'date', value: date, max: today(), onchange: e => { if (e.target.value) { S.daily.date = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; rnd(); } } }))));
+  wrap.append(sitebarNode(sites, site, date, true));
+
+  /* ---------- 헤더 — 현장일보 + 1분컷 칩 + 날짜/현장명 + 한 줄 설명 (시제품 톤) ---------- */
+  wrap.append(el('div', { id: 'dl-head' },
+    el('h1', null, '현장일보 ', el('span', { class: 'h1chip', id: 'dl-h1chip' }, '1분 컷')),
+    el('div', { class: 'daydate', id: 'dl-daydate' }, dayFmt(date) + ' · ' + (site.name || ''), ' ',
+      log ? el('span', { class: 'pill ' + log.status, id: 'dl-status-pill' }, LOG_STATUS[log.status] || log.status) : el('span', { class: 'pill none', id: 'dl-status-pill' }, '아직 저장 안 함'),
+      log && log.return_memo ? el('span', { id: 'dl-return-memo', style: 'margin-left:6px;color:var(--bad);font-weight:700' }, '본사 메모: ' + log.return_memo) : null),
+    el('div', { class: 'sub', style: 'margin-top:4px' }, '사진을 찍고(1장 이상·여러 장 가능) [어제 인원 그대로] 한 번 — 빠진 사람만 체크를 풀고, 공수·당일 일당은 바꿀 사람만 눌러 고칩니다. 사진은 사진대지로 묶입니다.')));
 
   if (isHQ() || isExec()) wrap.append(el('div', { class: 'note warn' }, isExec()
     ? '대표 · 보기 전용입니다. 현장소장이 올린 현장일보를 열람만 합니다. 확정·수정 요청은 본사 [확인·마감] 탭에서 합니다.'
@@ -162,13 +328,6 @@ export function viewDaily() {
   else if (log && log.status === 'confirmed') wrap.append(el('div', { class: 'note ok' }, '본사가 확정한 날입니다. 확정된 현장일보는 수정할 수 없습니다.'));
   else if (log && log.status === 'returned') wrap.append(el('div', { class: 'note warn' }, '본사 수정 요청: ' + (log.return_memo || '내용을 확인해 주세요.') + ' · 고친 뒤 다시 제출하세요.'));
   if (date > today()) wrap.append(el('div', { class: 'note warn' }, '아직 오지 않은 날은 쓸 수 없습니다.'));
-
-  wrap.append(el('div', { class: 'stats' },
-    stat('출역', t.people + '명'),
-    stat('공수', fg(t.gongsu)),
-    stat('노무비', won(t.labor)),
-    stat('업체(외주)', won(t.vendor)),
-    stat('장비', won(t.eq) + ' · ' + t.eqN + '대')));
 
   /* ---------- ① 오늘 현장 사진 (여러 장 · 최대 15장 · 사진별 한 줄 메모) ---------- */
   const photoBox = el('div', { style: 'margin-top:8px' });
@@ -201,32 +360,26 @@ export function viewDaily() {
         '기존 사진 ' + removed.length + '장 삭제 예정 — [현장일보 제출/저장]을 눌러야 지워집니다. ', removed.map(p => el('button', { type: 'button', class: 'btn sm', style: 'margin-left:4px', onclick: () => { p.removed = false; S.daily.dirty = true; rnd(); } }, '＋ ' + (p.name || '사진') + ' 되살리기'))));
     }
     if (!locked) {
-      if (total < MAX_DAILY_PHOTOS) {
-        const inp = el('input', { type: 'file', accept: 'image/*', multiple: true, 'data-input': 'dailyPhoto', id: 'dl-photo', 'aria-label': '오늘 현장 사진 여러 장 선택 (최대 15장)', onchange: ev => onPhotoPick(ev) });
-        photoBox.append(total
-          ? el('label', { class: 'btn pri filebtn', id: 'dl-photo-add', for: 'dl-photo', style: 'margin-top:8px' }, '+ 사진 추가 (' + (MAX_DAILY_PHOTOS - total) + '장 더)', inp)
-          : el('label', { class: 'photo-drop', for: 'dl-photo' },
-            el('b', null, '사진 찍기 / 여러 장 선택'), el('span', null, '한 번에 여러 장 선택 · 나중에 추가 업로드 · 최대 15장 (10~15장 권장)'), inp));
-      } else photoBox.append(el('div', { class: 'note ok', id: 'dl-photo-full', style: 'margin-top:8px' }, '사진 ' + MAX_DAILY_PHOTOS + '장을 모두 넣었습니다 (최대 15장). 바꾸려면 한 장을 빼고 다시 추가하세요.'));
+      const inp = el('input', { type: 'file', accept: 'image/*', multiple: true, 'data-input': 'dailyPhoto', id: 'dl-photo', 'aria-label': '오늘 현장 사진 여러 장 선택 (여러 장 가능)', onchange: ev => onPhotoPick(ev) });
+      photoBox.append(total
+        ? el('label', { class: 'photo-drop hasp', id: 'dl-photo-add', for: 'dl-photo', style: 'margin-top:10px' },
+          cameraSvg(), el('b', null, '+ 사진 추가 (여러 장 가능)'), el('span', null, '등록된 사진 ' + total + '장 — 추가로 찍거나 파일을 고르세요'), inp)
+        : el('label', { class: 'photo-drop', id: 'dl-photo-drop', for: 'dl-photo' },
+          cameraSvg(), el('b', null, '사진 찍기 / 파일 선택 (여러 장 가능)'), el('span', null, '여러 장을 한 번에 고르거나 필요할 때마다 추가하세요'), inp));
     } else if (!total) photoBox.append(el('div', { class: 'ksub', id: 'dl-photo-none' }, '저장된 현장 사진이 없습니다.'));
   };
   function onPhotoPick(ev) {
     const files = Array.from(ev.target.files || []).filter(f => !f.type || f.type.startsWith('image/'));
     ev.target.value = '';
     if (!files.length) return;
-    const room = MAX_DAILY_PHOTOS - photoCount();
-    if (room <= 0) { flash('현장 사진은 최대 ' + MAX_DAILY_PHOTOS + '장까지 올릴 수 있습니다.', 'warn'); return; }
-    const take = files.slice(0, room);
-    for (const f of take) draft.newPhotos.push({ key: 'new:' + (++photoSeq) + ':' + Date.now(), file: f, preview: URL.createObjectURL(f), caption: '' });
-    if (files.length > room) flash('현장 사진은 최대 ' + MAX_DAILY_PHOTOS + '장까지 — ' + room + '장만 추가하고 나머지 ' + (files.length - room) + '장은 넣지 않았습니다.', 'warn');
+    for (const f of files) draft.newPhotos.push({ key: 'new:' + (++photoSeq) + ':' + Date.now(), file: f, preview: URL.createObjectURL(f), caption: '' });
     S.daily.dirty = true;
     rnd();
   }
   drawPhoto();
   wrap.append(el('section', { class: 'card', id: 'daily-photo-card' },
-    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '① 오늘 현장 사진 (1장 이상 · 여러 장 가능)'),
-      el('span', { class: 'chip ' + (photoCount() ? 'ok' : 'or'), id: 'dl-photo-count' }, photoCount() + ' / ' + MAX_DAILY_PHOTOS + '장 · 필수')),
-    el('div', { class: 'ksub', style: 'margin-top:2px' }, '한 번에 여러 장(10~15장) 고를 수 있고, 나중에 추가 업로드·한 장씩 빼기·사진별 한 줄 메모가 됩니다. 날짜·현장 기록으로 [서류] 탭 사진대지에 자동 반영됩니다.'),
+    secHead(1, '오늘 현장 사진 (1장 이상 · 여러 장 가능)', '여러 장 등록 → 공정 메모와 함께 사진대지 타일로 자동 편성',
+      el('span', { class: 'chip ' + (photoCount() ? 'ok' : 'or'), id: 'dl-photo-count' }, '필수 · 1장 이상 · 등록 ' + photoCount() + '장')),
     photoBox));
 
   /* ---------- ② 출역 명부 (개인별) — 기본은 「어제 출역 + 오늘 추가분」만.
@@ -292,9 +445,8 @@ export function viewDaily() {
   };
 
   wrap.append(el('section', { class: 'card', id: 'roster-card' },
-    el('div', { class: 'row between' },
-      el('h2', { style: 'margin:0' }, '② 출역 명부 (개인별)'),
-      el('div', null, el('b', { id: 'daily-people', style: 'font-size:20px' }, t.people + '명'), ' ', el('span', { class: 'ksub', id: 'daily-gongsu' }, '· ' + fg(t.gongsu) + '공수'))),
+    secHead(2, '출역 명부 (개인별)', '어제 인원 그대로 → 빠진 사람만 체크 해제 · 바꿀 사람만 눌러서 수정',
+      el('span', null, el('b', { id: 'daily-people', class: 'bigcount' }, t.people + '명'), ' ', el('span', { class: 'ksub', id: 'daily-gongsu' }, '· ' + fg(t.gongsu) + '공수'))),
     el('div', { class: 'ksub', id: 'dbnote-w', style: 'margin-top:2px' }, '회사 DB 상시 유지 · 전일 미출역·타 현장 인원은 [🔍 노무자 검색·추가]에서 찾아 변동사항 확인 후 투입합니다.'),
     el('div', { class: 'row', style: 'margin:6px 0 4px;align-items:center;gap:8px' },
       yesterdayBtn, allBtn,
@@ -464,8 +616,8 @@ export function viewDaily() {
       el('button', { type: 'button', class: 'btn sm', id: 'eqreset-' + e.key, disabled: locked || diff === 0 || null, onclick: () => { e.amount = e.default_amt; S.daily.dirty = true; rnd(); } }, '기본으로')));
   });
   wrap.append(el('section', { class: 'card', id: 'equip-card' },
-    el('div', { class: 'row between', style: 'gap:8px 12px' }, el('h2', { style: 'margin:0' }, '③ 장비 등록'),
-      el('div', { class: 'row', style: 'align-items:center;gap:8px' }, el('button', { type: 'button', class: 'btn sm pri', id: 'btn-dbsearch-equip', onclick: openEquipSearch }, '🔍 장비 검색·추가'), el('b', { id: 'daily-eq', style: 'font-size:20px' }, t.eqN + '대'))),
+    secHead(3, '장비 체크', '오늘 금액 1칸 수정 · 계약 단가(일대 단가 또는 월대 ÷ 30) · 현장 조건별 조정',
+      el('div', { class: 'row', style: 'align-items:center;gap:8px' }, el('button', { type: 'button', class: 'btn sm pri', id: 'btn-dbsearch-equip', onclick: openEquipSearch }, '🔍 장비 검색·추가'), el('b', { id: 'daily-eq', class: 'bigcount' }, t.eqN + '대'))),
     el('div', { class: 'ksub', id: 'dbnote-e', style: 'margin-top:2px' }, '회사 DB 상시 유지 · 전일 미투입·타 현장 장비는 [🔍 장비 검색·추가]에서 찾아 변동사항 확인 후 투입합니다.'),
     chipsBox,
     visEqs.length ? el('div', { class: 'ksub', style: 'margin-top:8px' }, '기본단가 = 일대 단가 또는 월대 ÷ 30. 반일·야근 등으로 다르면 아래 ', el('b', null, '오늘 금액'), ' 한 칸만 고치세요.') : null,
@@ -484,8 +636,7 @@ export function viewDaily() {
     placeholder: '특이사항 (선택) — 예: 타설 18시 완료', 'aria-label': '특이사항', style: 'min-height:44px;height:44px;font-size:14.5px;font-weight:600',
     oninput: ev => { draft.note = ev.target.value; S.daily.dirty = true; } });
   wrap.append(el('section', { class: 'card', id: 'daily-work-card' },
-    el('h2', null, '④ 오늘의 작업 내용'),
-    el('div', { class: 'ksub', style: 'margin:-2px 0 6px' }, '날씨 · 공정별 작업 내용 (여러 줄) · 특이사항'),
+    secHead(4, '오늘 한 작업 내용', '날씨 · 공정별 작업 내용 (여러 줄) · 특이사항', el('span', { class: 'chip or' }, '제출 전 마지막')),
     el('div', { class: 'ksub', style: 'margin:0 0 2px' }, '날씨'), weatherBox,
     workInp,
     el('div', { class: 'ksub', style: 'margin:8px 0 2px' }, '특이사항 (선택)'), noteInp,
@@ -497,9 +648,13 @@ export function viewDaily() {
     el('span', { id: 'daily-sum-top' }, '출역 ' + t.people + '명 · ' + fg(t.gongsu) + '공수 · 장비 ' + t.eqN + '대', (t.ovN + t.eqExN) ? el('span', { class: 'chip warn', id: 'daily-chg-badge' }, '변동사항 확인 ' + (t.ovN + t.eqExN) + '건') : null),
     el('b', { id: 'daily-sum' }, '노무비 ' + num(t.labor) + '원 · 업체(외주) ' + num(t.vendor) + '원 · 장비 ' + num(t.eq) + '원'),
     el('span', { id: 'daily-break', style: 'font-weight:600' }, '직영 ' + num(t.direct) + '원 · 인력사무소 ' + num(t.officeGross) + '원 (지급 ' + num(t.officePay) + ' + 수수료 10% ' + num(t.officeFee) + ') · 업체(외주) ' + num(t.vendor) + '원' + (t.ovN ? ' · ' : '') + (t.ovN ? el('b', { style: 'color:var(--warn)' }, '당일 단가 변경 ' + t.ovN + '명') : '')));
-  const submitBtn = el('button', { type: 'button', class: 'btn pri big', id: 'btn-submit', disabled: locked || null, onclick: onSubmit }, log ? (log.status === 'returned' ? '다시 제출 (재제출)' : '현장일보 다시 저장') : '현장일보 제출');
-  if (!locked) wrap.append(el('div', { class: 'submitbar' }, sumBox, submitBtn));
+  const editing = !!S.daily.editing;
+  const submitBtn = el('button', { type: 'button', class: 'btn pri big', id: editing ? 'btn-daily-resubmit' : 'btn-submit', disabled: locked || null, onclick: onSubmit }, editing ? '수정 내용 다시 제출' : '현장일보 제출');
+  if (!locked) wrap.append(el('div', { class: 'submitbar' }, sumBox, el('div', { class: 'btns' }, submitBtn,
+    editing ? el('button', { type: 'button', class: 'btn big', id: 'btn-cancel-reedit', onclick: () => { S.daily.editing = false; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.date = today(); flash('일보 수정을 취소했습니다 — 제출한 내용은 그대로입니다.'); render(); } }, '취소') : null)));
   wrap.append(el('div', { class: 'ksub' }, '개인별 출역 원장(4대보험 8일 룰·일용근로소득 신고) 그대로 · 최저임금(' + minW.year + '년 ' + num(minW.hourly) + '원/시 · 8시간 ' + num(minW.daily8) + '원) 미달 일당은 저장되지 않습니다.'));
+
+  wrap.append(sojangStatusNode(S.daily.site));
 
   /* ---------- 제출 처리 ---------- */
   async function onSubmit() {
@@ -510,7 +665,7 @@ export function viewDaily() {
     const activeEx = draft0.photos.filter(p => !p.removed);
     const photoTotal = activeEx.length + draft0.newPhotos.length;
     if (!photoTotal) {
-      flash('현장 사진이 필요합니다 — 사진을 1장 이상 올려 주세요 (최대 15장).', 'bad');
+      flash('현장 사진이 1장 이상 필요합니다 — 사진을 찍거나 파일을 골라 주세요.', 'bad');
       const c = document.getElementById('daily-photo-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
@@ -564,7 +719,7 @@ export function viewDaily() {
     } else {
       flash('현장일보를 제출했습니다 — 사진 ' + keptCount + '장' + (phDel ? ' · 기존 사진 ' + phDel + '장 삭제' : '') + (phCap ? ' · 메모 ' + phCap + '건 수정' : '') + ' · 본사 확인 후 확정됩니다.');
     }
-    S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false;
+    S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.editing = false;
     await reloadNow();
   }
 

@@ -1,5 +1,5 @@
 // 앱 전역 상태 (단일 인스턴스)
-import { today } from './util.js?v=20261230-8';
+import { today } from './util.js?v=20261231-1';
 
 export const emptyData = () => ({
   sites: [],
@@ -19,7 +19,7 @@ export const emptyData = () => ({
   materials: [], extraWorks: [], rentals: [], costPays: [], costDues: [],           // 현장 원가 (본사·대표. 소장은 담당 현장 rentals 만)
   refunds: [],                                                  // 소장용: 본사가 돌려준 선지급 경비
   budgets: [], budgetItems: [], receiptDocs: [], sitePhotos: [], // v2.1 — 실행예산·단가표·영수증 문서·현장 사진
-  board: null,                                                  // v=20261230-8 — 현장소장 전용 RPC(my_bill_board) 보드: 외주 계약·기성·지급·추가공사·실행예산·도급금액
+  board: null,                                                  // v=20261231-1 — 현장소장 전용 RPC(my_bill_board) 보드: 외주 계약·기성·지급·추가공사·실행예산·도급금액
 });
 
 // 공무·정산 > 협력업체(외주) 화면의 입력 상태
@@ -36,7 +36,7 @@ export const emptyLedger = () => ({ site: '', from: '', to: '' });
 export const emptyDbSearch = () => ({ w: '', e: '' });
 
 // v2.1 — 일보 초안 / 영수증 입력 / 기성 / 서류 상태
-export const emptyDaily = () => ({ site: '', date: today(), draft: null, draftFor: '', dirty: false, modal: null });
+export const emptyDaily = () => ({ site: '', date: today(), draft: null, draftFor: '', dirty: false, modal: null, editing: false });
 export const emptyReceipt = () => ({ site: '', form: null, editing: null, scan: null });
 export const emptyBill = () => ({ site: '', draft: false, budgetEdit: false, item: {} });
 export const emptyDocs = () => ({ site: '', month: today().slice(0, 7), preview: null, contractOpen: false, bundleReady: false, sheetOpen: false });

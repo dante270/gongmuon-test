@@ -3,35 +3,36 @@
 //   소장(manager): 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
 //   대표(exec, 보기 전용): 상단 보기 모드 스위치 [대표 | 본사 | 현장소장]
 //     · 대표(기본): 경영 현황 | 원가·기성 (2탭) · 본사: 본사 탭 7개 · 현장소장: 소장 탭 4개 — 모든 모드 읽기 전용(쓰기 버튼 숨김)
-import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261230-8';
-import { sb } from './client.js?v=20261230-8';
-import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261230-8';
-import { el, $, flash, today } from './util.js?v=20261230-8';
-import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261230-8';
-import { PLAN_LABEL } from './config.js?v=20261230-8';
-import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261230-8';
-import { viewCheck } from './views/check.js?v=20261230-8';
-import { viewCeo } from './views/ceo.js?v=20261230-8';
-import { viewDaily } from './views/daily.js?v=20261230-8';
-import { viewReceipt } from './views/receipt.js?v=20261230-8';
-import { viewBill } from './views/bill.js?v=20261230-8';
-import { viewDocs } from './views/docs.js?v=20261230-8';
-import { viewLabor } from './views/labor.js?v=20261230-8';
-import { viewGongmu } from './views/gongmu.js?v=20261230-8';
-import { viewReport } from './views/report.js?v=20261230-8';
-import { viewContractsTab } from './views/contracts_tab.js?v=20261230-8';
-import { viewMoney } from './views/money.js?v=20261230-8';
-import { viewLedger } from './views/ledger.js?v=20261230-8';
-import { viewSubs } from './views/subcon.js?v=20261230-8';
-import { viewCost } from './views/cost.js?v=20261230-8';
+import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261231-1';
+import { sb } from './client.js?v=20261231-1';
+import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261231-1';
+import { el, $, flash, today } from './util.js?v=20261231-1';
+import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261231-1';
+import { PLAN_LABEL } from './config.js?v=20261231-1';
+import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261231-1';
+import { viewCheck } from './views/check.js?v=20261231-1';
+import { viewCeo } from './views/ceo.js?v=20261231-1';
+import { viewDaily } from './views/daily.js?v=20261231-1';
+import { viewReceipt } from './views/receipt.js?v=20261231-1';
+import { viewBill } from './views/bill.js?v=20261231-1';
+import { viewDocs } from './views/docs.js?v=20261231-1';
+import { viewLabor } from './views/labor.js?v=20261231-1';
+import { viewGongmu } from './views/gongmu.js?v=20261231-1';
+import { viewReport } from './views/report.js?v=20261231-1';
+import { viewContractsTab } from './views/contracts_tab.js?v=20261231-1';
+import { viewMoney } from './views/money.js?v=20261231-1';
+import { viewLedger } from './views/ledger.js?v=20261231-1';
+import { viewSubs } from './views/subcon.js?v=20261231-1';
+import { viewCost } from './views/cost.js?v=20261231-1';
 
 /* ===================== 역할별 탭 정의 ===================== */
 
 // 본사 탭 7개 — 대표(exec)는 상단 보기 모드 스위치 [본사]로 이 탭을 읽기 전용으로 연다
+// v=20261231-1 — 시제품 v4.15 탭 순서: '확인·마감'이 본사 첫 번째 탭 (기본 진입)
 const HQ_TABS = [
-  ['contracts', '계약 관리', '계약'],
-  ['docs', '서류', '서류'],
   ['check', '확인·마감', '확인'],
+  ['contracts', '계약', '계약'],
+  ['docs', '서류', '서류'],
   ['daily', '현장일보', '일보'],
   ['receipt', '경비·영수증', '영수증'],
   ['safety', '안전관리비', '안전비'],
@@ -43,7 +44,7 @@ export const ROLE_TABS = {
   hq: HQ_TABS,
   manager: [
     ['daily', '현장일보', '일보'],
-    ['contracts', '노무·장비 계약', '노무·장비'],
+    ['contracts', '계약', '계약'],                 // v=20261231-1 · 시제품 v4.17: 현장일보와 경비·영수증 사이 '계약'(근로계약·장비계약) 탭
     ['receipt', '경비·영수증', '영수증'],
     ['safety', '안전관리비', '안전비'],
     ['bill', '기성·외주·추가공사', '기성'],
@@ -52,7 +53,7 @@ export const ROLE_TABS = {
 
 // 탭별 하위 시트 — 계약 관리(본사·대표): 원도급 계약 / 근로계약 / 장비계약 / 외주 도급계약
 // (2026-12-30 사용자 확정: 명칭 고정 — 「근로계약」 / 「장비계약」)
-export const CONTRACT_SHEETS = [['site', '원도급 계약'], ['labor', '근로계약'], ['equip', '장비계약'], ['sub', '외주 도급계약']];
+export const CONTRACT_SHEETS = [['site', '현장 · 원도급 등록'], ['labor', '노무 등록·근로계약'], ['equip', '장비 등록·임대차계약'], ['sub', '외주(협력업체)·도급계약']];
 // 현장소장(manager)은 본인 배정 현장 기준으로 「근로계약」과 「장비계약」만 연다.
 // (원도급 계약과 외주 도급계약은 본사 전용으로 유지)
 export const CONTRACT_MGR_SHEETS = [['labor', '근로계약'], ['equip', '장비계약']];
@@ -69,7 +70,7 @@ export const tabSheets = t => {
   const role = myRole();
   if (t === 'contracts') return role === 'hq' ? CONTRACT_SHEETS : role === 'manager' ? CONTRACT_MGR_SHEETS : [];
   if (t === 'docs') return role === 'hq' ? DOC_SHEETS : [];
-  if (t === 'bill') return role === 'hq' ? BILL_HQ : [];   // v=20261230-8 — 현장소장(대표의 현장소장 보기 모드 포함)은 시트 없이 4섹션 화면 하나(viewBill → viewBillMgr)
+  if (t === 'bill') return role === 'hq' ? BILL_HQ : [];   // v=20261231-1 — 현장소장(대표의 현장소장 보기 모드 포함)은 시트 없이 4섹션 화면 하나(viewBill → viewBillMgr)
   return [];
 };
 
@@ -78,7 +79,10 @@ export function setExecMode(mode) {
   if (!isExec() || !['exec', 'hq', 'manager'].includes(mode)) return;
   S.execMode = mode;
   closeAllDd();
+  // 시제품 v4.15·v4.17: 대표 → 경영 현황 / 본사 보기 → 확인·마감(첫 탭) / 현장소장 보기 → 현장일보
+  S.tab = mode === 'hq' ? 'check' : mode === 'manager' ? 'daily' : 'ceo';
   if (!allowedTab(S.tab)) S.tab = roleTabs()[0][0];
+  if (mode === 'manager') ensureDailySite();
   render();
 }
 
@@ -164,7 +168,10 @@ function syncHeader() {
       const mode = S.execMode || 'exec';
       for (const b of mb.querySelectorAll('button[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
       const note = $('exec-mode-note');
-      if (note) note.textContent = mode === 'exec' ? '대표 · 보기 전용 — 회사 전체 요약' : mode === 'hq' ? '본사 화면 보기 · 보기 전용' : '현장소장 화면 보기 · 보기 전용';
+      if (note) {
+        note.hidden = mode === 'exec';
+        note.textContent = mode === 'hq' ? '본사 화면 보기 · 보기 전용' : mode === 'manager' ? '현장소장 화면 보기 · 보기 전용' : '';
+      }
     }
   }
   buildNav();
@@ -201,7 +208,7 @@ function sheetNode() {
       return viewDocs();
     }
     case 'bill': {
-      if (myRole() !== 'hq') return viewBill();   // v=20261230-8 — 현장소장: 기성·외주·추가공사 4섹션 (① 예산대비표 ② 기성 청구 검토·상신 ③ 외주 계약 현황 ④ 추가공사·설계변경)
+      if (myRole() !== 'hq') return viewBill();   // v=20261231-1 — 현장소장: 기성·외주·추가공사 4섹션 (① 예산대비표 ② 기성 청구 검토·상신 ③ 외주 계약 현황 ④ 추가공사·설계변경)
       const sh = S.sheet.bill;
       if (sh === 'sub') return viewSubs(null, true);
       if (sh === 'cost') return viewCost(null);
@@ -232,10 +239,6 @@ export function render() {
     v.append(el('div', { class: 'subnav', role: 'tablist', 'aria-label': '하위 화면' },
       sheets.map(([k, label], i) => el('button', { type: 'button', role: 'tab', 'data-sheet-btn': k, 'aria-selected': String(k === cur),
         onclick: () => { S.sheet[S.tab] = k; render(); } }, el('i', null, String(i + 1)), label))));
-    const curLabel = (sheets.find(x => x[0] === cur) || sheets[0])[1];
-    const tabLabel = (roleTabs().find(x => x[0] === S.tab) || [null, S.tab])[1];
-    v.append(el('div', { class: 'sheetcrumb', id: 'sheetcrumb' },
-      el('span', { class: 'cr-tab' }, tabLabel), el('span', { class: 'cr-sep', 'aria-hidden': 'true' }, '›'), el('span', { class: 'cr-sheet' }, curLabel)));
   }
   if (isExec() && S.tab !== 'ceo' && S.tab !== 'money') {
     v.append(el('div', { class: 'note ro-banner', id: 'exec-ro-banner' }, '대표 · 보기 전용 화면입니다. 회사 전체 자료를 열람할 수 있으며, 저장·확정·반려·지급 처리·삭제 버튼은 표시되지 않습니다.'));
@@ -380,7 +383,7 @@ export async function enterApp(session) {
     $('app-root').hidden = false;
     const nav = document.getElementById('tabs'); if (nav) nav.dataset.role = '';
     // 대표(exec)의 기본 착지지는 기존대로 경영 현황(S.tab 초기값 'daily' 가 허용 탭이 되어도 ceo 로)
-    S.tab = isExec() ? 'ceo' : (allowedTab(S.tab) ? S.tab : roleTabs()[0][0]);
+    S.tab = isExec() ? 'ceo' : roleTabs()[0][0];
     if (!isExec()) ensureDailySite();
     render();
     startRealtime();

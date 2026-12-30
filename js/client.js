@@ -1,5 +1,5 @@
 // Supabase 클라이언트 (브라우저) — vendored supabase-js UMD 전역 `supabase` 사용
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261230-8';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261231-1';
 
 export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },

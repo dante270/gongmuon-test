@@ -1,8 +1,8 @@
 // 데이터 액세스 — 모두 실제 Supabase Auth · PostgreSQL · Storage 를 사용합니다.
-import { sb, errorText } from './client.js?v=20261230-8';
-import { S, emptyData } from './state.js?v=20261230-8';
-import { BUCKET } from './config.js?v=20261230-8';
-import { safeFileName, today, nowStamp } from './util.js?v=20261230-8';
+import { sb, errorText } from './client.js?v=20261231-1';
+import { S, emptyData } from './state.js?v=20261231-1';
+import { BUCKET } from './config.js?v=20261231-1';
+import { safeFileName, today, nowStamp } from './util.js?v=20261231-1';
 
 /* ===================== 로그인 · 회사 ===================== */
 
@@ -110,7 +110,7 @@ export async function loadSubs(target = S.data) {
     const { data, error } = await sb.rpc('my_sub_summary');
     if (error) throw new Error(errorText(error));
     target.subSum = data || [];
-    await loadMgrBoard(target);   // v=20261230-8 — 현장소장 기성·외주·추가공사 보드 (함수 미적용이어도 앱은 멈추지 않는다)
+    await loadMgrBoard(target);   // v=20261231-1 — 현장소장 기성·외주·추가공사 보드 (함수 미적용이어도 앱은 멈추지 않는다)
     return;
   }
   const list = [['vendors', 'vendors'], ['subs', 'sub_contracts'], ['subChanges', 'sub_changes'], ['subClaims', 'sub_claims'], ['subPays', 'sub_payments'], ['subFiles', 'sub_files']];
@@ -642,7 +642,7 @@ export async function clearLegacyExempt({ workerId, siteId, month }) {
   return { ok: true };
 }
 
-/* ===================== v=20261230-8 — 현장소장 기성·외주·추가공사 보드 (RPC 초안: sql/20261230-8_mgr_bill.sql) ===================== */
+/* ===================== v=20261231-1 — 현장소장 기성·외주·추가공사 보드 (RPC 초안: sql/20261230-8_mgr_bill.sql) ===================== */
 
 // 소장은 RLS 로 sub_* · extra_works · site_budgets · site_finance 를 직접 못 읽는다 → 담당 현장 것만 서버(RPC)가 내려준다.
 // 함수가 아직 없어도(null·오류) 앱이 멈추지 않게 삼키고 S.data.board = null 로 둔다.

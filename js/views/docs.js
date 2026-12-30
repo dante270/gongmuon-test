@@ -1,11 +1,11 @@
 // 서류 탭 (v2.1) — 근로기준법 §17 월별 근로계약서 · 당일 단가 변경 확인서 · §48 임금명세서 · 신고기한(10/15/말일)·8일 룰 ·
 //   현장 사진대지(자동) · 제출용 서류 4묶음(안전관리비 5종/4종 · 출역·노무비 · 법정서류 · 대관) 미리보기/인쇄
-import { S } from '../state.js?v=20261230-8';
-import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261230-8';
-import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, flash, openModal, closeModal } from '../util.js?v=20261230-8';
-import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged, isLegacyExemptContract, isLegacyExempt, siteLaborRoster } from '../derive.js?v=20261230-8';
-import { minWageFor } from '../config.js?v=20261230-8';
-import { render, reloadNow, setTab } from '../shell.js?v=20261230-8';
+import { S } from '../state.js?v=20261231-1';
+import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261231-1';
+import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, flash, openModal, closeModal } from '../util.js?v=20261231-1';
+import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged, isLegacyExemptContract, isLegacyExempt, siteLaborRoster } from '../derive.js?v=20261231-1';
+import { minWageFor } from '../config.js?v=20261231-1';
+import { render, reloadNow, setTab } from '../shell.js?v=20261231-1';
 
 // 이름 목록은 이름이 많은 회사(수십~수백 명)에서도 칩이 화면을 넘치지 않게 앞 5명까지만 적는다
 const names5 = list => list.slice(0, 5).join(', ') + (list.length > 5 ? ' 외 ' + (list.length - 5) + '명' : '');
@@ -29,9 +29,7 @@ export function viewDocs() {
   const site = siteById(sid) || {};
   const wrap = col();
 
-  wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 100%; min-width:0' }, el('h1', { text: '서류' }),
-      el('div', { class: 'sub' }, '근로기준법 §17 월별 근로계약서 · 당일 단가 변경 확인서 · §48 임금명세서가 일보와 자동으로 이어지고, 신고기한·8일 룰·사진대지·제출용 서류 묶음을 한 곳에서 봅니다.')),
+  wrap.append(el('div', { class: 'expfbar', id: 'dc-filter' },
     el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'dc-site', onchange: e => { S.docs.site = e.target.value; render(); } }, sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name)))),
     el('label', { class: 'f', style: 'flex:0 1 220px; max-width:100%' }, '월',
@@ -71,7 +69,7 @@ export function viewDocs() {
   const contractRow = el('div', { class: 'ovrow', id: 'monthly-contract-row' },
     el('div', { class: 'ovl' },
       el('b', null, '월별 근로계약서 (§17) ', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok'), id: 'contract-sign-chip' }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length + '명' : '')),
-        exemptRoster.length ? el('span', { class: 'chip lc-exempt-chip', id: 'contract-exempt-chip' }, '과거분 예외 ' + exemptRoster.length + '건 · 미서명 경고 제외') : null),
+        ),
       el('span', { class: 'ksub' }, Number(month.slice(5)) + '월분 · 1일 소정근로 8시간 · 일급·주휴(§55)·연차(§60)·가산(§56)·직종별 단가표 연동 단서 포함 · 최저임금 ' + num(minW.hourly) + '원/시'),
       unsigned.length ? el('details', { class: 'ovnames', id: 'contract-unsigned-names' },
         el('summary', null, '미서명 명단 보기 (' + unsigned.length + '명)'),
@@ -122,7 +120,7 @@ export function viewDocs() {
     ['근로내용확인신고 (고용보험)', '근로복지공단', due(nm + '-15')],
     ['일용근로소득 지급명세서', '국세청', due(nm + '-' + pad(monthEnd(nm)))],
     ['4대보험 8일 룰 점검 (국민연금 월 8일 · 건강보험 월 60시간)', '매일 09:00 점검', el('span', { class: 'chip ' + (eight.length ? 'warn' : 'ok') }, '월 8일 이상 출역 ' + eight.length + '명' + (eight.length ? ' (' + names5(eight.map(x => x.name)) + ')' : ''))],
-    ['월별 근로계약서 (§17)', '월 1회 · 신규 즉시', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok') }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length : '') + (exemptRoster.length ? ' · 과거분 예외 ' + exemptRoster.length + '건' : ''))],
+    ['월별 근로계약서 (§17)', '월 1회 · 신규 즉시', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok') }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length : ''))],
     ['준공 서류 묶음', '준공 시 · 발주처·대관', el('span', { class: 'chip ok' }, '아래 4묶음 미리보기')],
   ];
   wrap.append(el('section', { class: 'card', id: 'closeout-card' },

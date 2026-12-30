@@ -1,13 +1,13 @@
 // 협력업체(외주) 계약 · 변경 · 기성 · 지급 · 계약서 파일 + 거래처 명부
 //   본사: 등록·수정 / 대표: 보기만 / 소장: 담당 현장의 업체별 계약금액·지급액·잔액만 (서버가 그 값만 보낸다)
 //   금액은 모두 공급가액(부가세 별도). 계약금액은 변경계약 반영 후 금액.
-import { S } from '../state.js?v=20261230-8';
-import { el, col, stat, table, td, today, addD, dayDiff, dshort, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261230-8';
-import { live, rentAmt } from '../cost.js?v=20261230-8';
-import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261230-8';
-import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261230-8';
-import { BUCKET } from '../config.js?v=20261230-8';
-import { render, reloadNow } from '../shell.js?v=20261230-8';
+import { S } from '../state.js?v=20261231-1';
+import { el, col, stat, table, td, today, addD, dayDiff, dshort, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261231-1';
+import { live, rentAmt } from '../cost.js?v=20261231-1';
+import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261231-1';
+import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261231-1';
+import { BUCKET } from '../config.js?v=20261231-1';
+import { render, reloadNow } from '../shell.js?v=20261231-1';
 
 const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const vatOf = n => Math.floor((n || 0) * 0.1);
@@ -298,7 +298,7 @@ export function openSub(id) {
         } }, '변경계약 반영')));
     }
 
-    // 기성 청구 · 확정 (v=20261230-8 — ①접수 '청구' → ②현장소장 검토·상신 '상신' → ③본사·대표 승인 '확정' / '반려')
+    // 기성 청구 · 확정 (v=20261231-1 — ①접수 '청구' → ②현장소장 검토·상신 '상신' → ③본사·대표 승인 '확정' / '반려')
     const clSec = el('section', null, h3('기성 청구 · 확정 (확정 누계 ' + won(c.conf) + ', 기성률 ' + c.rate + '%)'),
       c.claims.length ? table(['회차', '청구일', '청구액', '소장 검토 · 확정액', '상태', ''], c.claims.map(x => {
         const done = x.status === '확정', submitted = x.status === '상신', rejected = x.status === '반려';

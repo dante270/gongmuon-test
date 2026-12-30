@@ -1,12 +1,12 @@
 // 확인 탭 (v2.1) — 본사: 대표 요약(손실 방어 지표) + 2단 승인(일보 확정 · 영수증 문서 승인 · 당일 단가 변경 확인)
 //                         소장: 내 작성 현황 + 본사 수정 요청
-import { S } from '../state.js?v=20261230-8';
-import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus } from '../data.js?v=20261230-8';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261230-8';
-import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged, siteLaborRoster, signedContractOf, isLegacyExempt } from '../derive.js?v=20261230-8';
-import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261230-8';
-import { signedFile } from './media.js?v=20261230-8';
-import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261230-8';
+import { S } from '../state.js?v=20261231-1';
+import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus } from '../data.js?v=20261231-1';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261231-1';
+import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged, siteLaborRoster, signedContractOf, isLegacyExempt } from '../derive.js?v=20261231-1';
+import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261231-1';
+import { signedFile } from './media.js?v=20261231-1';
+import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261231-1';
 
 export function viewCheck() {
   const ro = isExec();   // 대표 · 보기 전용 — 확인·확정·수정 요청·승인·반려 버튼을 숨긴다
@@ -28,12 +28,12 @@ export function viewCheck() {
 
   wrap.append(el('div', { class: 'row' },
     el('div', { style: 'flex:1 1 100%; min-width:0' },
-      el('h1', { text: '확인' }),
+      el('h1', { text: '확인·마감' }),
       el('div', { class: 'sub', text: ro
         ? '대표 보기 전용 — 소장이 올린 일보와 영수증 문서의 확인·확정 현황을 열람합니다. 확정·수정 요청·승인·반려는 본사 [확인·마감]에서 합니다.'
         : isHQ()
-          ? '본사 경리 확인 화면입니다. 소장이 현장 사진과 함께 올린 일보와 영수증 문서를 검토해 확정·승인하거나 수정 요청·반려를 보냅니다. 확정된 일보는 소장이 다시 고칠 수 없습니다.'
-          : '맡은 현장의 작성 현황입니다. 본사가 확정하거나 수정 요청한 결과를 볼 수 있고, 수정 요청이 오면 [일보] 탭에서 고쳐 다시 올립니다.' })),
+          ? '본사 경리의 일일 마감 — 소장이 올린 일보·경비 확인 · 안전관리비 증빙 누락 관리 · 외주 기성 요청 검토·승인. 확인 대기는 카드로, 끝난 것은 아래 한 줄로 접힙니다.'
+          : '맡은 현장의 작성 현황입니다. 본사가 확정하거나 수정 요청한 결과를 볼 수 있고, 수정 요청이 오면 [현장일보] 탭에서 고쳐 다시 올립니다.' })),
     sites.length > 1 ? el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
       el('select', { id: 'ck-site', onchange: e => { S.csite = e.target.value; render(); } },
         el('option', { value: '' }, '전체 현장'),
@@ -72,7 +72,7 @@ export function viewCheck() {
     const ckUnsigned = Math.max(0, ckTarget - ckSigned - ckExempt);
     wrap.append(el('div', { class: 'note ' + (ckUnsigned ? 'warn' : 'ok'), id: 'ck-contract-note', style: 'display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center' },
       el('b', null, '이달 근로계약서(§17) — '),
-      el('span', { id: 'ck-contract-sum' }, '대상 ' + ckTarget + '명 · 서명 ' + ckSigned + '명 · 미서명 ' + ckUnsigned + '명' + (ckExempt ? ' · 과거분 예외 ' + ckExempt + '건 (미작성 경고 제외)' : '')),
+      el('span', { id: 'ck-contract-sum' }, '대상 ' + ckTarget + '명 · 서명 ' + ckSigned + '명 · 미서명 ' + ckUnsigned + '명'),
       ro ? null : el('button', { type: 'button', class: 'btn sm', id: 'ck-contract-go', onclick: () => { S.labor.month = thisMonth; S.labor.site = ''; setTab('contracts', 'labor'); } }, '근로계약서 관리')));
 
     /* ---------- 확인 대기 일보 ---------- */
