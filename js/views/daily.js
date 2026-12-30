@@ -1,12 +1,12 @@
 // 일보 탭 (v2.1) — 퇴근 전 30초 컷: ① 현장 사진 1장(필수) → ② [어제 인원 그대로] 개인별 출역 명부 → ③ 장비 칩 + 오늘 금액 1칸 →
 //   ④ 오늘 한 작업 한 줄 → 제출. 개인별 원장(성명·직종·소속·공수·적용 일당·금액)은 100% 유지하고,
 //   당일 직종·일당 예외는 명부 기본을 바꾸지 않고 "오늘 하루만" 덮어쓴다 (최저임금 미달 저장 차단 — 2026년 10,320원/시).
-import { S } from '../state.js?v=20261230-4';
-import { saveDailyLog, uploadSitePhoto, getSignedUrl } from '../data.js?v=20261230-4';
-import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-4';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js?v=20261230-4';
-import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261230-4';
-import { render, ensureDailySite, reloadNow } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { saveDailyLog, uploadSitePhoto, getSignedUrl } from '../data.js?v=20261230-5';
+import { el, col, stat, chips, dlabel, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-5';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, rosterWorkers } from '../derive.js?v=20261230-5';
+import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261230-5';
+import { render, ensureDailySite, reloadNow } from '../shell.js?v=20261230-5';
 
 /* ===================== 초안 (명부 + 어제/저장된 일보) ===================== */
 
@@ -104,8 +104,8 @@ export function viewDaily() {
   ensureDailySite();
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' },
-    (isHQ() || isExec()) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.'
-      : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
+    (isHQ() || isExec()) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.'
+      : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');
   const site = siteById(S.daily.site) || {};
   const date = S.daily.date || today();
   const log = logBySiteDate(S.daily.site, date);
@@ -220,7 +220,7 @@ export function viewDaily() {
 
   const wlist = el('div', { id: 'wlist', class: 'wlist' });
   if (!visWorkers.length) wlist.append(el('div', { class: 'empty', id: 'wlist-empty', style: 'padding:10px 2px' },
-    showAllW ? '회사 명부에 근로자가 없습니다 — [계약 → 노무 등록 · 근로계약]에서 근로자를 등록하세요.'
+    showAllW ? '회사 명부에 근로자가 없습니다 — [근로자 계약]에서 근로자를 등록하세요.'
       : yCount ? '아직 오늘 출역 명부가 비어 있습니다 — [🔍 노무자 검색·추가]에서 인원을 찾아 추가하거나 [어제 인원 그대로]를 누르세요.'
         : '전일 기록이 없습니다 — [🔍 노무자 검색·추가]로 오늘 투입 인원을 찾아 추가하세요.'));
   for (const w of visWorkers) {
@@ -383,7 +383,7 @@ export function viewDaily() {
       el('span', { class: 'tg-m' }, ' · ' + (e.vendor || '업체 미입력') + ' · ' + (e.reg_no || '번호 없음')),
       ' ', el('small', null, num(e.default_amt))));
   });
-  if (!S.data.equipment.length) chipsBox.append(el('span', { class: 'ksub' }, '장비 명부가 비어 있습니다 — [계약 → 장비 등록 · 임대차계약]에서 장비를 등록하세요.'));
+  if (!S.data.equipment.length) chipsBox.append(el('span', { class: 'ksub' }, '장비 명부가 비어 있습니다 — [장비임대 계약]에서 장비를 등록하세요.'));
   else if (!visEqs.length) chipsBox.append(el('div', { class: 'ksub', id: 'eqchips-empty' }, yEqLines.length
     ? '어제 사용한 장비가 없습니다 — [🔍 장비 검색·추가]에서 오늘 쓸 장비를 찾아 추가하세요.'
     : '전일 기록이 없습니다 — [🔍 장비 검색·추가]로 오늘 투입 장비를 찾아 추가하세요.'));

@@ -1,7 +1,7 @@
 // 로그인 · 회원가입 · 비밀번호 재설정 · 첫 회사 만들기 화면
-import { sb, errorText } from '../client.js?v=20261230-4';
-import { createCompany } from '../data.js?v=20261230-4';
-import { el, $ } from '../util.js?v=20261230-4';
+import { sb, errorText } from '../client.js?v=20261230-5';
+import { createCompany } from '../data.js?v=20261230-5';
+import { el, $ } from '../util.js?v=20261230-5';
 
 // SVG는 el()(HTML 네임스페이스)로 만들면 그려지지 않으므로 마크업으로 넣습니다.
 const LOGO_SVG = '<svg width="46" height="46" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#0B1220"/><rect x="10" y="30" width="76" height="38" rx="19" fill="#2E5BFF"/><circle cx="64" cy="49" r="14" fill="#fff"/><path d="M57.5 49.5l4.5 4.5 8.5-9.5" fill="none" stroke="#2E5BFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -266,7 +266,7 @@ export function renderOnboarding(onReady, onLogout, prefillName) {
       await onReady(); // 추가되었으면 앱으로 들어가고, 아니면 이 화면이 다시 그려진다
     } }, '추가됐는지 확인');
     joining = true;
-    show(head('본사 담당자에게 아래 이메일을 알려 주세요', '본사가 [계약 → 현장 · 원도급 등록]의 구성원 추가에 이 이메일을 넣으면 바로 들어갈 수 있습니다.'),
+    show(head('본사 담당자에게 아래 이메일을 알려 주세요', '본사가 [계약 관리 → 원도급 계약]의 구성원 추가에 이 이메일을 넣으면 바로 들어갈 수 있습니다.'),
       el('div', { class: 'note', id: 'ob-email', style: 'font-weight:700;font-size:17px;overflow-wrap:anywhere' }, window.__gongmuonUserEmail || ''),
       note ? el('div', { class: 'auth-note', role: 'status', style: 'color:var(--bad)' }, note) : null, again, back());
   }

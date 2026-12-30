@@ -1,13 +1,13 @@
 // 명부·현장 관리 탭 — 현장 등록(Starter 한도 안내)·소장 초대/배정·근로자/장비 명부
-import { S } from '../state.js?v=20261230-4';
-import { sb, errorText } from '../client.js?v=20261230-4';
-import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-4';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261230-4';
-import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261230-4';
-import { createWorker, createEquipment, updateRow } from '../data.js?v=20261230-4';
-import { venIn } from './subcon.js?v=20261230-4';
-import { openEquipContractModal } from './equip_contract.js?v=20261230-4';
-import { render, reloadNow } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { sb, errorText } from '../client.js?v=20261230-5';
+import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-5';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261230-5';
+import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261230-5';
+import { createWorker, createEquipment, updateRow } from '../data.js?v=20261230-5';
+import { venIn } from './subcon.js?v=20261230-5';
+import { openEquipContractModal } from './equip_contract.js?v=20261230-5';
+import { render, reloadNow } from '../shell.js?v=20261230-5';
 
 export function viewMasters() {
   if (!isHQ() && !isExec() && S.masters.sub === 'sites') S.masters.sub = 'workers';
@@ -281,7 +281,7 @@ export function viewSites() {
     invBtn.disabled = false; invBtn.textContent = '구성원 추가';
     if (error) { flash(errorText(error), 'bad'); return; }
     const roleKo = mem.role.value === 'hq' ? '본사' : mem.role.value === 'exec' ? '대표(보기 전용)' : '현장소장';
-    flash((mem.name.value.trim() || email) + ' 님을 ' + roleKo + '(으)로 추가했습니다.' + (mem.role.value === 'manager' ? ' [계약 → 현장 · 원도급 등록]의 현장 목록에서 소장을 배정하세요.' : ''));
+    flash((mem.name.value.trim() || email) + ' 님을 ' + roleKo + '(으)로 추가했습니다.' + (mem.role.value === 'manager' ? ' [계약 관리 → 원도급 계약]의 현장 목록에서 소장을 배정하세요.' : ''));
     await reloadNow();
   } }, '구성원 추가');
 
@@ -455,7 +455,7 @@ export function viewEquipment() {
     td((q.op_name || '—') + (q.op_phone ? ' · ' + q.op_phone : '')),
     td(q.from_site ? chips([['warn', '현장 신규 등록']]) : '본사'),
     td(el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
-      el('button', { type: 'button', class: 'btn sm', 'aria-label': q.kind + ' ' + (q.spec || '') + ' 임대차계약서', onclick: () => openEquipContractModal(q.id) }, '임대차계약서'),
+      el('button', { type: 'button', class: 'btn sm', id: 'eq-view-' + q.id, 'aria-label': (q.kind + ' ' + (q.spec || '')).trim() + ' 건설기계 임대차계약서 보기', onclick: () => openEquipContractModal(q.id) }, '계약서 보기'),
       isHQ() && !isExec() ? el('button', { type: 'button', class: 'btn sm bad', 'aria-label': q.kind + ' 삭제', onclick: async () => {
         if (!window.confirm(q.kind + ' ' + (q.reg_no || '') + ' 장비를 지울까요?')) return;
         const { data, error } = await sb.from('equipment').delete().eq('id', q.id).select('id');

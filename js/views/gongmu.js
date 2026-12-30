@@ -1,20 +1,20 @@
 // 안전관리비 탭 (v4.6) — 관급·적용 현장의 안전관리비 집행과 증빙(개인보호구 5종 / 시설·기타 4종) Storage 업로드·Signed URL 미리보기
 //   · 현장 정책 스위치 「안전관리비 정산 관리」가 미적용이면 누락 경고를 띄우지 않고 [정산 관리 켜기] 버튼만 제공한다 (기존 데이터 보존).
 //   · v2.1 의 협력업체(외주)·현장 원가는 [기성·외주·추가공사] 탭으로 옮겼다.
-import { S } from '../state.js?v=20261230-4';
-import { sb, errorText } from '../client.js?v=20261230-4';
-import { insertSafetyItem, setSafetyStatus, deleteSafetyItem, updateRow } from '../data.js?v=20261230-4';
-import { el, col, stat, dlabel, today, won, num, vatOf, unc, moneyInput, flash } from '../util.js?v=20261230-4';
-import { isHQ, isExec, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261230-4';
-import { SAFE_CATS, safeDocsFor } from '../config.js?v=20261230-4';
-import { signedFile } from './media.js?v=20261230-4';
-import { venIn } from './subcon.js?v=20261230-4';
-import { render, reloadNow } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { sb, errorText } from '../client.js?v=20261230-5';
+import { insertSafetyItem, setSafetyStatus, deleteSafetyItem, updateRow } from '../data.js?v=20261230-5';
+import { el, col, stat, dlabel, today, won, num, vatOf, unc, moneyInput, flash } from '../util.js?v=20261230-5';
+import { isHQ, isExec, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261230-5';
+import { SAFE_CATS, safeDocsFor } from '../config.js?v=20261230-5';
+import { signedFile } from './media.js?v=20261230-5';
+import { venIn } from './subcon.js?v=20261230-5';
+import { render, reloadNow } from '../shell.js?v=20261230-5';
 
 export function viewGongmu() {
   const wrap = col();
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || isExec()) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
+  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || isExec()) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.gongmu.site || !sites.some(s => s.id === S.gongmu.site)) S.gongmu.site = sites[0].id;
   const sid = S.gongmu.site;
   const site = siteById(sid) || {};
@@ -40,7 +40,7 @@ export function viewGongmu() {
           flash(siteName(sid) + ' 안전관리비 정산 관리를 켰습니다.');
           await reloadNow();
         } }, '정산 관리 켜기')
-      : el('span', { class: 'ksub' }, '정산 관리 적용 여부는 본사가 [계약 > 현장 · 원도급 등록]에서 켭니다.');
+      : el('span', { class: 'ksub' }, '정산 관리 적용 여부는 본사가 [계약 관리 > 원도급 계약]에서 켭니다.');
     wrap.append(el('section', { class: 'card', id: 'sf-off-card' },
       el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, (site.order_kind || '민간') + ' 현장 · 안전관리비 정산 관리 미적용 (선택)'), el('span', { class: 'chip' }, '미적용')),
       el('div', { class: 'sub', style: 'margin-top:6px' }, '이 현장은 안전관리비 정산 관리를 적용하지 않습니다. 안전관리비 증빙 누락 경고·배지를 띄우지 않으며, 기존에 쌓인 자료는 그대로 보존합니다. 필요하면 아래 버튼으로 켤 수 있습니다 (산업안전보건법 제72조 — 총공사금액 2,000만 원 이상 공사는 계상·정산 대상).'),

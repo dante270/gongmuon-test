@@ -2,19 +2,19 @@
 //   · 사진을 올리면 품목·수량·단가를 사용자가 눈으로 확인·입력한다 (자동 추출 OCR 은 아직 없음 — 지어내지 않는다).
 //   · [문서 저장] = 확인 중(review) → 사용자가 확인한 뒤 [실행예산에 반영] 을 눌러야만 집행에 들어간다 (무단 자동 반영 금지).
 //   · 반영은 서버 RPC(reflect_receipt_doc): 자재비 → materials, 외주비 → 외주 계약 + 확정 기성. 본사 승인은 확인 탭.
-import { S } from '../state.js?v=20261230-4';
-import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js?v=20261230-4';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js?v=20261230-4';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate } from '../derive.js?v=20261230-4';
-import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js?v=20261230-4';
-import { render, reloadNow } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js?v=20261230-5';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js?v=20261230-5';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate } from '../derive.js?v=20261230-5';
+import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js?v=20261230-5';
+import { render, reloadNow } from '../shell.js?v=20261230-5';
 
 const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 
 export function viewReceipt() {
   const ro = isExec();   // 대표 · 보기 전용 — 사진·문서 등록, 실행예산 반영·삭제·경비 등록 폼을 숨긴다
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
+  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.receipt.site || !sites.some(s => s.id === S.receipt.site)) S.receipt.site = sites[0].id;
   const sid = S.receipt.site;
   const site = siteById(sid) || {};

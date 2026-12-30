@@ -1,12 +1,12 @@
 // 경리 전달용 내보내기 (v4.6) — 공무 5분류(노무·자재·장비·외주·현장경비) 장부를 CSV(UTF-8 BOM) / 엑셀(.xls)로 내려받는다.
 //   날짜 · 현장 · 공무분류 · 거래처/성명 · 품목/내용 · 공급가 · VAT · 합계 · 증빙구분 · 지급상태 · 미지급금 · 비고
 //   현장별 / 전체 기간 필터 포함. 경리 회계 계정과목 선택 UI는 넣지 않는다 — 경리가 받아서 계정만 붙인다.
-import { S } from '../state.js?v=20261230-4';
-import { el, col, stat, table, td, dshort, won, num, today } from '../util.js?v=20261230-4';
-import { allSites, mySites, siteName, isHQ } from '../derive.js?v=20261230-4';
-import { LEDGER_HEAD, WORK_CATS } from '../config.js?v=20261230-4';
-import { ledgerRows, ledgerTotals, downloadLedgerCsv, downloadLedgerExcel } from '../ledger.js?v=20261230-4';
-import { render } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { el, col, stat, table, td, dshort, won, num, today } from '../util.js?v=20261230-5';
+import { allSites, mySites, siteName, isHQ } from '../derive.js?v=20261230-5';
+import { LEDGER_HEAD, WORK_CATS } from '../config.js?v=20261230-5';
+import { ledgerRows, ledgerTotals, downloadLedgerCsv, downloadLedgerExcel } from '../ledger.js?v=20261230-5';
+import { render } from '../shell.js?v=20261230-5';
 
 export function viewLedger() {
   const sites = isHQ() ? allSites() : mySites();

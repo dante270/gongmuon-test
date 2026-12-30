@@ -1,13 +1,14 @@
 // 현장 원가 화면 — 투입 · 결제 대기 · 지급 내역 · 자재비 · 월대 장비 · 추가공사 합의액 · 도입 전 이월
 //   본사: 등록·수정 / 대표: 보기만(대표 요약) / 소장: 담당 현장의 노무비·장비비·경비와 돌려받을 선지급 경비만
 //   계산식은 cost.js. 금액은 모두 공급가액(부가세 별도).
-import { S } from '../state.js?v=20261230-4';
-import { el, col, stat, table, td, today, dayDiff, dshort, won, num, vatOf, unc, fg, mfull, mlabel, prevMonth, monthEnd, pad, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261230-4';
-import { isHQ, isExec, execMode, allSites, mySites, siteById, siteName, memberByUserId, man } from '../derive.js?v=20261230-4';
-import { live, rentAmt, rentalsOf, extraOf, siteCost, siteOutlook, plSig, PL_NOTE, CHG_DONE, KINDS, carryCut, payBase, payDue, livePays, paidRef, refundDone, itemKey, logsOf, safeAmt } from '../cost.js?v=20261230-4';
-import { loadCosts, applyFinance, updateFinance, createMaterial, setCostDue, recordPayment, insertRow, updateRow } from '../data.js?v=20261230-4';
-import { venIn, liveContracts, dueOf, openSub, run } from './subcon.js?v=20261230-4';
-import { render } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { el, col, stat, table, td, today, dayDiff, dshort, won, num, vatOf, unc, fg, mfull, mlabel, prevMonth, monthEnd, pad, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261230-5';
+import { isHQ, isExec, execMode, allSites, mySites, siteById, siteName, memberByUserId, man } from '../derive.js?v=20261230-5';
+import { live, rentAmt, rentalsOf, extraOf, siteCost, siteOutlook, plSig, PL_NOTE, CHG_DONE, KINDS, carryCut, payBase, payDue, livePays, paidRef, refundDone, itemKey, logsOf, safeAmt } from '../cost.js?v=20261230-5';
+import { loadCosts, applyFinance, updateFinance, createMaterial, setCostDue, recordPayment, insertRow, updateRow } from '../data.js?v=20261230-5';
+import { venIn, liveContracts, dueOf, openSub, run } from './subcon.js?v=20261230-5';
+import { render } from '../shell.js?v=20261230-5';
+import { openEquipContractModal } from './equip_contract.js?v=20261230-5';
 
 const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const b = v => el('b', null, v);
@@ -257,7 +258,7 @@ export function rentCard(sites, ids) {
     const cm0 = t.slice(0, 7);
     return fold('rent', '월대 장비 (' + list.length + '건 · 누계 ' + won(sum(list, x => rentAmt(x, '', t))) + ')',
       el('div', { class: 'sub' }, '월 임차료를 사용일만큼 나누어 매달 장비비에 더합니다 (월 임차료 × 사용일 ÷ 그 달 일수). 월대 등록·수정은 본사가 합니다.'),
-      list.length ? table(['현장', '장비', '업체', '월 임차료', '기간', mlabel(cm0) + ' 금액', '누계'], list.map(x => el('tr', null, td(siteName(x.site_id)), td(b(x.name)), td(x.vendor || '—'), td(won(x.monthly_rate), 'n'), td(dshort(x.start_date) + '~' + (x.end_date ? dshort(x.end_date) : '사용 중')), td(won(rentAmt(x, cm0 + '-01', t)), 'n'), td(won(rentAmt(x, '', t)), 'n'))), null, [3, 5, 6])
+      list.length ? table(['현장', '장비', '업체', '월 임차료', '기간', mlabel(cm0) + ' 금액', '누계', ''], list.map(x => el('tr', null, td(siteName(x.site_id)), td(b(x.name)), td(x.vendor || '—'), td(won(x.monthly_rate), 'n'), td(dshort(x.start_date) + '~' + (x.end_date ? dshort(x.end_date) : '사용 중')), td(won(rentAmt(x, cm0 + '-01', t)), 'n'), td(won(rentAmt(x, '', t)), 'n'), td(x.equipment_id ? btn('계약서 보기', 'sm', () => openEquipContractModal(x.equipment_id)) : ''))), null, [3, 5, 6])
         : el('div', { class: 'empty' }, '등록된 월대 장비가 없습니다.'));
   }
   const F = st.rent, eqs = sortBy(S.data.equipment.filter(q => q.active !== false), q => (q.monthly ? '0' : '1') + (q.vendor || '')), hints = me ? [] : rentHints(ids);
@@ -285,7 +286,8 @@ export function rentCard(sites, ids) {
     el('div', { class: 'row', style: 'align-items:end' }, f1('현장', f.site), f1('장비 (장비 명부에서)', f.eq, '2 1 240px'), f1('월 임차료 (공급가액, 원)', rate), f1('시작일', f.start), f1('종료일 (사용 중이면 비움)', f.end),
       btn(me ? '수정 저장' : '월대 장비 저장', 'pri', save, { id: 'rent-save' }), me ? btn('수정 취소', '', () => { st.rent = {}; st.rentEdit = ''; render(); }) : null),
     list.length ? table(['현장', '장비', '업체', '월 임차료', '기간', mlabel(cm) + ' 금액', '누계', ''], list.map(x => el('tr', null, td(siteName(x.site_id)), td(b(x.name)), td(x.vendor || '—'), td(won(x.monthly_rate), 'n'), td(dshort(x.start_date) + '~' + (x.end_date ? dshort(x.end_date) : '사용 중')), td(won(rentAmt(x, cm + '-01', t)), 'n'), td(won(rentAmt(x, '', t)), 'n'),
-      td(el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, btn('수정', 'sm', () => startEdit('rent', st, 'rentEdit', 'rent', x.id, { site: x.site_id, rate: num(x.monthly_rate), start: x.start_date, end: x.end_date || '' })),
+      td(el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, x.equipment_id ? btn('계약서 보기', 'sm', () => openEquipContractModal(x.equipment_id)) : null,
+        btn('수정', 'sm', () => startEdit('rent', st, 'rentEdit', 'rent', x.id, { site: x.site_id, rate: num(x.monthly_rate), start: x.start_date, end: x.end_date || '' })),
         btn('삭제', 'sm bad', e => { if (window.confirm(x.name + ' 월대 임차를 지울까요? 장비비에서 빠집니다. 반납한 장비라면 지우지 말고 종료일을 넣어 주세요.')) go(e, () => updateRow('equipment_rentals', x.id, { deleted_at: now() }), '월대 임차를 지웠습니다.'); }))))), null, [3, 5, 6]) : el('div', { class: 'empty' }, '등록된 월대 장비가 없습니다.'));
 }
 

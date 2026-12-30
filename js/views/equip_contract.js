@@ -1,15 +1,15 @@
-// 건설기계 임대차계약서 (v4.6 2차 · 2026-12-30) — 계약 → 장비 등록 · 임대차계약
+// 건설기계 임대차계약서 (v4.6 2차 · 2026-12-30) — 계약 관리 → 장비임대 계약
 //   · 사업주(임차인) 5개 정보(S.company): 상호 · 대표자 · 사업자등록번호 · 연락처 · 주소 자동 채움
 //   · 장비(임대인): 장비명·규격·등록번호·업체명·사업자번호·대표·연락처·운전형태(drive)·운전원·일대/월대 단가 자동 채움
 //   · 현장·임대 기간·일대/월대·임대료·지급 조건·유류비/운반비 부담 주체 입력 → 깔끔한 문서 카드 → [인쇄 / PDF 저장]
 //   · DB 스키마 변경 없음 — 인쇄·PDF 용 문서. (본사가 원하면 월대는 기존 equipment_rentals 에 안전하게 저장)
 //   · 대표(exec, 보기 전용)는 입력 잠금 + 열람·인쇄만 허용 (작성·저장 버튼 숨김)
-import { S } from '../state.js?v=20261230-4';
-import { el, col, dshort, dlabel, today, won, num, moneyInput, flash, openModal, closeModal, dlabel as dl } from '../util.js?v=20261230-4';
-import { isHQ, isExec, allSites, mySites, siteById, siteName } from '../derive.js?v=20261230-4';
-import { live } from '../cost.js?v=20261230-4';
-import { insertRow } from '../data.js?v=20261230-4';
-import { render, reloadNow } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { el, col, dshort, dlabel, today, won, num, moneyInput, flash, openModal, closeModal, dlabel as dl, deliveryButtons } from '../util.js?v=20261230-5';
+import { isHQ, isExec, allSites, mySites, siteById, siteName } from '../derive.js?v=20261230-5';
+import { live } from '../cost.js?v=20261230-5';
+import { insertRow } from '../data.js?v=20261230-5';
+import { render, reloadNow } from '../shell.js?v=20261230-5';
 
 const BASIS = ['일대', '월대'];
 const BURDEN = ['임차인', '임대인'];
@@ -109,7 +109,7 @@ export function equipContractCard(sites) {
     el('div', { class: 'row', style: 'align-items:end' },
       el('label', { class: 'f', style: 'flex:2 1 220px' }, '비고', memoInp),
       el('label', { class: 'f', style: 'flex:0 1 180px' }, '계약일', dateInp),
-      el('button', { type: 'button', class: 'btn pri', id: 'eqc-open', onclick: () => openEquipContractModal(cur.id) }, ro ? '임대차계약서 열람 · 인쇄 / PDF' : '임대차계약서 미리보기 · 인쇄 / PDF')),
+      el('button', { type: 'button', class: 'btn pri', id: 'eqc-open', onclick: () => openEquipContractModal(cur.id) }, ro ? '계약서 보기 (열람 · 인쇄/PDF)' : '계약서 보기 · 인쇄/PDF')),
     ro ? el('div', { class: 'ksub', id: 'eqc-ro-note' }, '대표 · 보기 전용 — 장비·현장·기간·조건 입력은 잠겨 있고, 계약서 열람과 인쇄/PDF 저장만 할 수 있습니다.') : null,
     el('div', { class: 'ksub', style: 'margin-top:6px' }, '계약서는 인쇄·PDF 저장용 문서입니다. 월대 임대차를 원가 장비비에 반영하려면 [월대 장비]에서 [월대 장비 저장]으로 등록하거나, 계약서 창의 [월대 임대차 저장]을 쓰세요.'));
   return wrap;
@@ -184,7 +184,21 @@ export function openEquipContractModal(eqId) {
     setTimeout(() => { document.title = old; }, 800);
   };
 
-  const acts = [el('button', { type: 'button', class: 'btn pri sm', id: 'eq-doc-print', onclick: doPrint }, '인쇄 / PDF 저장')];
+  // 전달 문구 — 장비·업체·현장·기간·임대료·지급조건 + 사업주(임차인) 5개 정보만 담는다 (계좌·주민번호 등 민감정보 제외)
+  const eqMsg = () => [
+    '[단테종합건설] 건설기계 임대차계약서 안내',
+    '· 장비: ' + eqName(cur) + (cur.reg_no ? ' (등록번호 ' + cur.reg_no + ')' : ''),
+    '· 업체: ' + [cur.vendor || '업체 미입력', cur.ceo ? '대표 ' + cur.ceo : '', cur.biz_no ? '사업자등록번호 ' + cur.biz_no : '', cur.vphone ? '연락처 ' + cur.vphone : ''].filter(Boolean).join(' · '),
+    '· 현장: ' + (site.name || '—'),
+    '· 임대 기간: ' + dshort(s0) + ' ~ ' + (e0 ? dshort(e0) : '기간 미정 (해지 통지 시까지)') + days,
+    '· 임대료: ' + basis + ' ' + won(rate) + (basis === '월대' ? ' / 월' : ' / 일') + ' (공급가액, 부가세 별도)',
+    '· 지급 조건: ' + (F.payday || '—') + ' · 유류비 ' + (F.fuel || '임차인') + ' 부담 · 운반비 ' + (F.freight || '임차인') + ' 부담',
+    '· 임차인(사업주): ' + [co.name, co.ceo_name ? '대표 ' + co.ceo_name : '', co.biz_no ? '사업자등록번호 ' + co.biz_no : '', co.phone ? '연락처 ' + co.phone : '', co.address].filter(Boolean).join(' · '),
+    '계약서 원본(인쇄·PDF)은 현장에서 확인·서명해 주세요. 문의는 위 연락처로 주세요.',
+  ].join('\n');
+  const acts = [
+    ...(ro ? [] : deliveryButtons({ getText: eqMsg, phone: () => cur.vphone || cur.op_phone || '', title: () => eqName(cur) + ' 건설기계 임대차계약서', prefix: 'eqdlv' })),
+    el('button', { type: 'button', class: 'btn pri sm', id: 'eq-doc-print', onclick: doPrint }, '인쇄 / PDF 저장')];
   // 월대 임대차 저장 — 대표(보기 전용)만 막고, 본사·현장소장(배정 현장 기준)은 저장할 수 있다
   if (!ro && basis === '월대' && rate > 0) {
     acts.push(el('button', { type: 'button', class: 'btn dark sm', id: 'eq-doc-save', onclick: async ev => {

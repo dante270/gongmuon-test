@@ -152,3 +152,51 @@ export function downloadCsv(filename, rows) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   flash(filename + ' 파일을 내려받았습니다.');
 }
+
+/* ===================== 계약서 전달 (카톡·문자·공유 — 브라우저 표준 기능, 비용 0) ===================== */
+// 클립보드 복사: Clipboard API 우선, 막혀 있으면 임시 textarea + execCommand 로 대체
+export async function copyText(text) {
+  const t = String(text || '');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(t); return true; }
+  } catch (e) { /* 아래 대체 경로 */ }
+  try {
+    const ta = el('textarea', { style: 'position:fixed;left:-9999px;top:0;opacity:0' });
+    ta.value = t; document.body.appendChild(ta); ta.focus(); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); return ok;
+  } catch (e) { return false; }
+}
+
+// 문자 앱 열기용 sms: 링크 (앱이 없으면 안내만)
+export const smsHref = (phone, text) => {
+  const p = String(phone || '').replace(/[^\d+]/g, '');
+  return 'sms:' + p + (text ? '?body=' + encodeURIComponent(String(text)) : '');
+};
+
+// 계약서 전달 버튼 3종: [📋 카톡·문자 문구 복사] [✉ 문자 보내기] [↗ 공유하기]
+//  getText: () => 현재 화면의 계약 내용으로 만든 안내 문구 · phone: 문자열 또는 () => 문자열 · title: 공유 시트 제목
+//  민감정보(주민번호 뒷자리·계좌번호 등)는 getText 쪽에서 절대 넣지 않는다.
+export function deliveryButtons({ getText, phone, title, prefix }) {
+  const pid = prefix || 'dlv';
+  const phoneOf = () => String(typeof phone === 'function' ? phone() : (phone || '')).trim();
+  const copy = el('button', { type: 'button', class: 'btn sm', id: pid + '-copy', onclick: async () => {
+    const ok = await copyText(getText());
+    flash(ok ? '전달 문구를 복사했습니다 — 카카오톡·문자에 붙여넣어 보내세요.' : '복사하지 못했습니다 — [인쇄 / PDF]로 계약서를 보내 주세요.', ok ? 'ok' : 'warn');
+    if (ok) { const old = copy.textContent; copy.textContent = '✓ 복사 완료'; setTimeout(() => { copy.textContent = old; }, 1800); }
+  } }, '📋 카톡·문자 문구 복사');
+  const sms = el('button', { type: 'button', class: 'btn sm', id: pid + '-sms', onclick: () => {
+    const p = phoneOf(); const digits = p.replace(/[^\d]/g, '');
+    if (!digits) { flash('연락처가 없어 문자 앱을 열 수 없습니다 — [📋 카톡·문자 문구 복사]로 문구를 복사해 보내세요.', 'warn'); return; }
+    try { window.location.href = smsHref(p, getText()); } catch (e) { flash('이 기기에서는 문자 앱을 열 수 없습니다 — [📋 카톡·문자 문구 복사]를 이용해 주세요.', 'warn'); }
+  } }, '✉ 문자 보내기');
+  const share = el('button', { type: 'button', class: 'btn sm', id: pid + '-share', onclick: async () => {
+    const t = getText(); const ttl = typeof title === 'function' ? title() : (title || '');
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try { await navigator.share({ title: ttl, text: t }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; /* 취소 외 오류는 아래 복사 폴백 */ }
+    }
+    const ok = await copyText(t);
+    flash(ok ? '이 기기에서는 공유 시트를 열지 못해 문구를 복사했습니다 — 카카오톡·문자에 붙여넣어 보내세요.' : '공유 기능이 없는 브라우저입니다 — [📋 카톡·문자 문구 복사]를 이용해 주세요.', ok ? 'ok' : 'warn');
+  } }, '↗ 공유하기');
+  return [copy, sms, share];
+}

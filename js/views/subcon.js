@@ -1,13 +1,13 @@
 // 협력업체(외주) 계약 · 변경 · 기성 · 지급 · 계약서 파일 + 거래처 명부
 //   본사: 등록·수정 / 대표: 보기만 / 소장: 담당 현장의 업체별 계약금액·지급액·잔액만 (서버가 그 값만 보낸다)
 //   금액은 모두 공급가액(부가세 별도). 계약금액은 변경계약 반영 후 금액.
-import { S } from '../state.js?v=20261230-4';
-import { el, col, stat, table, td, today, addD, dayDiff, dshort, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261230-4';
-import { live, rentAmt } from '../cost.js?v=20261230-4';
-import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261230-4';
-import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261230-4';
-import { BUCKET } from '../config.js?v=20261230-4';
-import { render, reloadNow } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { el, col, stat, table, td, today, addD, dayDiff, dshort, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261230-5';
+import { live, rentAmt } from '../cost.js?v=20261230-5';
+import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261230-5';
+import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261230-5';
+import { BUCKET } from '../config.js?v=20261230-5';
+import { render, reloadNow } from '../shell.js?v=20261230-5';
 
 const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const vatOf = n => Math.floor((n || 0) * 0.1);
@@ -109,7 +109,7 @@ function viewSubsHq(tabs, embedded) {
   const wait = sum(list, c => c.claims.filter(x => x.status === '청구').length);
   const wrap = col();
   wrap.append(el('div', { class: 'row', style: 'gap:8px 12px' },
-    el('div', { style: 'flex:1 1 100%; min-width:0' }, el(embedded ? 'h2' : 'h1', { text: embedded ? '외주(협력업체) · 도급계약' : '공무·정산' }),
+    el('div', { style: 'flex:1 1 100%; min-width:0' }, el(embedded ? 'h2' : 'h1', { text: embedded ? '외주 도급계약' : '공무·정산' }),
       el('div', { class: 'sub' }, ro
         ? '협력업체 외주 계약과 미지급금 현황을 회사 전체 기준으로 열람합니다 (대표 · 보기 전용 — 등록·변경·확정·지급 처리는 본사가 합니다). 금액은 공급가 · VAT(10% 절사) · 합계 3열 통일입니다.'
         : '협력업체 외주 계약은 본사가 총괄 관리합니다. 확정 기성 대비 미지급액은 [지급 처리]로 부분·전액 지급을 기록합니다. 금액은 공급가 · VAT(10% 절사) · 합계 3열 통일입니다.')),

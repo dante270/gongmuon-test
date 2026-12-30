@@ -1,12 +1,38 @@
 // 일용근로자 근로계약서 — 근로기준법 §17(근로조건 명시·서면 교부)·§48(임금명세서)·§55(주휴일)·§56(연장·야간·휴일 가산)·§60(연차유급휴가)
 // 2026-12-22 법적 보완: 주휴·연차 명시 / 일당 임금 구성·계산방법 분리(통상시급·기본급·주휴수당·최저임금 자동판정) /
 //                     서명 후 사본 인쇄·PDF 저장 + 교부 일시 기록 / 4대보험·세금 공제 안내 / 사업주·근로자 필수 기재란
-import { S } from '../state.js?v=20261230-4';
-import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today } from '../util.js?v=20261230-4';
-import { mySites, siteById, siteName, logWorkersOf, roleLabel, isExec } from '../derive.js?v=20261230-4';
-import { ratesFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET } from '../config.js?v=20261230-4';
-import { getSignedUrl, saveLaborContract, setContractDelivery } from '../data.js?v=20261230-4';
-import { render, reloadNow } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today, deliveryButtons } from '../util.js?v=20261230-5';
+import { mySites, siteById, siteName, logWorkersOf, roleLabel, isExec } from '../derive.js?v=20261230-5';
+import { ratesFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET } from '../config.js?v=20261230-5';
+import { getSignedUrl, saveLaborContract, setContractDelivery } from '../data.js?v=20261230-5';
+import { render, reloadNow } from '../shell.js?v=20261230-5';
+
+/* ===================== 전달 문구 (카톡·문자 — 민감정보 제외) ===================== */
+// 사업주 5개 정보: 상호 · 대표자 · 사업자등록번호 · 연락처 · 사업장 주소
+function employerText(e) {
+  const co = S.company || {};
+  const name = (e && e.name) || co.name || '';
+  const ceo = (e && e.ceo_name) || co.ceo_name || '';
+  const biz = (e && e.biz_no) || co.biz_no || '';
+  const phone = (e && e.phone) || co.phone || '';
+  const addr = (e && e.address) || co.address || '';
+  return [name, ceo ? '대표 ' + ceo : '', biz ? '사업자등록번호 ' + biz : '', phone ? '연락처 ' + phone : '', addr].filter(Boolean).join(' · ');
+}
+// 근로자·현장·기간·직종·일급·지급일 + 사업주 정보만 담는다 (생년월일·주소·계좌·주민번호 등 민감정보는 넣지 않는다)
+function laborContractMessage(o) {
+  return [
+    '[단테종합건설] 일용근로자 근로계약서 안내',
+    '· 근로자: ' + (o.name || ''),
+    '· 직종: ' + (o.job || '—'),
+    '· 현장: ' + (o.site || '—'),
+    '· 계약 기간: ' + (o.period || '—'),
+    '· 일급: ' + won(Number(o.wage) || 0) + ' (' + (o.hours || 8) + '시간 기준)',
+    '· 임금 지급: ' + (o.payday || '월 정산'),
+    '· 사업주: ' + (o.employer || employerText(null)),
+    '계약서 원본은 현장에서 확인·서명해 주세요. 문의는 사업주 연락처로 주세요.',
+  ].join('\n');
+}
 
 /* ===================== 안내 문구 (근로기준법) ===================== */
 
@@ -113,6 +139,7 @@ const txtBlock = lines => el('div', { class: 'tdtext' }, lines.map(t => el('div'
 
 export function openContractModal(worker, month, siteId, existing) {
   if (existing) return openSignedContract(existing);
+  const ro = isExec();
   const w = worker;
   const allSites = mySites();
   const defSite = siteId || w.site_id || (allSites[0] && allSites[0].id) || '';
@@ -265,7 +292,14 @@ export function openContractModal(worker, month, siteId, existing) {
     if (saved) setTimeout(() => openSignedContract(saved), 80);
   } }, '서명 저장');
 
-  openModal(w.name + ' · ' + mlabel(month) + ' 근로계약서 작성' + (siteById(defSite) ? ' · ' + siteName(defSite) : ''), body, [saveBtn]);
+  const draftMsg = () => laborContractMessage({
+    name: w.name, job: w.job, site: siteName(siteSel.value),
+    period: dshort(month + '-01') + ' ~ ' + dshort(month + '-' + monthEnd(month)) + ' 중 출근한 날 1일 단위',
+    wage: unc(wageInp.value), hours: Number(hoursInp.value) || 8, payday: paydayInp.value.trim(),
+    employer: [empName.value.trim(), empCeo.value.trim() ? '대표 ' + empCeo.value.trim() : '', empBiz.value.trim() ? '사업자등록번호 ' + empBiz.value.trim() : '', empPhone.value.trim() ? '연락처 ' + empPhone.value.trim() : '', empAddr.value.trim()].filter(Boolean).join(' · '),
+  });
+  openModal(w.name + ' · ' + mlabel(month) + ' 근로계약서 작성' + (siteById(defSite) ? ' · ' + siteName(defSite) : ''), body,
+    [...(ro ? [] : deliveryButtons({ getText: draftMsg, phone: () => wkPhone.value, title: () => w.name + ' 근로계약서', prefix: 'lcdlv' })), saveBtn]);
 }
 
 /* ===================== 서명 후: 완료본 · 사본 교부 ===================== */
@@ -360,9 +394,15 @@ export function openSignedContract(c) {
   const body = el('div', { class: 'col' }, note, doc,
     el('div', { class: 'sub noprint', style: 'font-size:12px' }, '사본 인쇄·PDF 저장은 이 계약서만 인쇄되도록 화면을 정리합니다. 근로자에게 교부한 뒤 교부 방식과 일시를 기록해 두면 교부 의무(§17②) 이행을 증빙할 수 있습니다.'));
 
+  const signedMsg = () => laborContractMessage({
+    name: c.worker_name, job: c.job, site: siteName(c.site_id),
+    period: dshort(c.contract_month + '-01') + ' ~ ' + dshort(c.contract_month + '-' + monthEnd(c.contract_month)) + ' 중 출근한 날 1일 단위',
+    wage: calc.w, hours: calc.h, payday: c.payday, employer: employerText(emp),
+  });
   openModal(c.worker_name + ' · ' + mlabel(c.contract_month) + ' 근로계약서 · ' + siteName(c.site_id) + (ro ? ' (보기 전용)' : ''),
     body,
-    [el('button', { type: 'button', class: 'btn', id: 'lc-print', onclick: () => doPrint('print') }, '사본 인쇄'),
+    [...(ro ? [] : deliveryButtons({ getText: signedMsg, phone: () => wk.phone || '', title: () => c.worker_name + ' 근로계약서', prefix: 'lcdlv' })),
+      el('button', { type: 'button', class: 'btn', id: 'lc-print', onclick: () => doPrint('print') }, '사본 인쇄'),
       el('button', { type: 'button', class: 'btn', id: 'lc-pdf', onclick: () => doPrint('pdf') }, 'PDF로 저장'),
       ...(ro ? [] : [methodSel, deliverBtn])]);
 }
@@ -421,11 +461,11 @@ export function contractsSection() {
               : c.delivery_at ? el('span', { class: 'chip ok' }, '교부 완료 ' + fmtTime(c.delivery_at))
                 : el('span', { class: 'chip warn' }, '교부 미기록')),
             el('td', null, c
-              ? el('button', { type: 'button', class: 'btn sm', 'data-lc-act': 'open', onclick: () => openSignedContract(c) }, '보기')
+              ? el('button', { type: 'button', class: 'btn sm pri', id: 'lc-view-' + (w.id || w.name), 'data-lc-act': 'open', onclick: () => openSignedContract(c) }, '계약서 보기')
               : isExec() ? el('span', { class: 'chip' }, '미작성')
                 : el('button', { type: 'button', class: 'btn sm pri', 'data-lc-act': 'new', onclick: () => openContractModal(w, month, cs, null) }, '작성')));
         }))))
-      : el('div', { class: 'empty' }, '이 달 근로계약서 대상 근로자가 없습니다. [계약 → 노무 등록 · 근로계약]에서 근로자를 등록하세요.'));
+      : el('div', { class: 'empty' }, '이 달 근로계약서 대상 근로자가 없습니다. [근로자 계약]에서 근로자를 등록하세요.'));
 
   return card;
 }

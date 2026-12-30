@@ -1,17 +1,17 @@
 // 기성·외주·추가공사 탭 중 실행예산 대비표 — 도급 실계약 금액 대비 실제 투입·실행예산·예상 이익 (도급금액·실행예산은 본사·대표만)
 //   v4.6: 원도급 기성청구서·세금계산서 초안은 넣지 않는다 (원도급 기성·수금·청구서 제외).
-import { S } from '../state.js?v=20261230-4';
-import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261230-4';
-import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-4';
-import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261230-4';
-import { BUDGET_CATS } from '../config.js?v=20261230-4';
-import { siteCost } from '../cost.js?v=20261230-4';
-import { render, reloadNow, setTab } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261230-5';
+import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261230-5';
+import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261230-5';
+import { BUDGET_CATS } from '../config.js?v=20261230-5';
+import { siteCost } from '../cost.js?v=20261230-5';
+import { render, reloadNow, setTab } from '../shell.js?v=20261230-5';
 
 export function viewBill() {
   const ro = isExec();   // 대표 · 보기 전용 — 공정률·실행예산·단가표 입력을 숨기고 금액만 보여 준다
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
+  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.bill.site || !sites.some(s => s.id === S.bill.site)) S.bill.site = sites[0].id;
   const sid = S.bill.site;
   const site = siteById(sid) || {};
@@ -121,7 +121,7 @@ export function viewBill() {
       ? el('div', { class: 'note bad', id: 'bl-over-note', style: 'margin-top:10px' }, '이 속도면 준공 때 실행예산을 ', el('b', null, won(sum.diff) + '원'), ' 넘습니다 — 단가를 다시 보세요.')
       : el('div', { class: 'note ok', id: 'bl-over-note', style: 'margin-top:10px' }, '예상 최종원가가 실행예산 이내입니다 (' + won(sum.diff) + '원).')));
   wrap.append(el('div', { class: 'row', style: 'gap:8px' },
-    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; render(); } }, ro ? '외주(협력업체) · 도급 내역' : '외주(협력업체) · 도급 · 지급 처리'),
+    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; render(); } }, ro ? '외주 도급 내역' : '외주 도급 · 지급 처리'),
     el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'cost'; render(); } }, ro ? '현장 원가 상세' : '현장 원가 상세 · 추가공사'),
     el('span', { class: 'ksub' }, '하위 시트로 이동합니다. 원도급 기성·수금·청구서는 다루지 않습니다.')));
 

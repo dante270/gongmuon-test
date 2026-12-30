@@ -1,11 +1,11 @@
 // 서류 탭 (v2.1) — 근로기준법 §17 월별 근로계약서 · 당일 단가 변경 확인서 · §48 임금명세서 · 신고기한(10/15/말일)·8일 룰 ·
 //   현장 사진대지(자동) · 제출용 서류 4묶음(안전관리비 5종/4종 · 출역·노무비 · 법정서류 · 대관) 미리보기/인쇄
-import { S } from '../state.js?v=20261230-4';
-import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261230-4';
-import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, flash, openModal, closeModal } from '../util.js?v=20261230-4';
-import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261230-4';
-import { minWageFor } from '../config.js?v=20261230-4';
-import { render, reloadNow, setTab } from '../shell.js?v=20261230-4';
+import { S } from '../state.js?v=20261230-5';
+import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261230-5';
+import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, flash, openModal, closeModal } from '../util.js?v=20261230-5';
+import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261230-5';
+import { minWageFor } from '../config.js?v=20261230-5';
+import { render, reloadNow, setTab } from '../shell.js?v=20261230-5';
 
 // 이름 목록은 이름이 많은 회사(수십~수백 명)에서도 칩이 화면을 넘치지 않게 앞 5명까지만 적는다
 const names5 = list => list.slice(0, 5).join(', ') + (list.length > 5 ? ' 외 ' + (list.length - 5) + '명' : '');
@@ -22,7 +22,7 @@ export function dailyDeductions(base) {
 export function viewDocs() {
   const ro = isExec();   // 대표 · 보기 전용 — 인쇄·미리보기·조회는 허용, 교부 처리 등 쓰기는 숨김
   const sites = mySites();
-  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 → 현장 · 원도급 등록]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 → 현장 · 원도급 등록]에서 소장을 배정하면 여기에 나타납니다.');
+  if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');
   if (!S.docs.site || !sites.some(s => s.id === S.docs.site)) S.docs.site = sites[0].id;
   if (!S.docs.month) S.docs.month = today().slice(0, 7);
   const sid = S.docs.site, month = S.docs.month;
