@@ -1,24 +1,24 @@
-// 대표 '경영 현황' — 시제품(app.html v4.18) viewExecHome 구조 그대로 이식 (v=20261231-2)
+// 대표 '경영 현황' — 시제품(app.html v4.18) viewExecHome 구조 그대로 이식 (v=20261231-3)
 //   · 상단 짙은 남색 요약 배너 없음 → 제목·설명 아래 바로 KPI 5칸(원 단위 전체 숫자)
 //   · '1 전 현장 요약' 2열 카드형(공기 경과 / 공정률 막대) · 미지급금 처리 현황 · 최종 승인 필요 · 예산 초과 경보
-import { S } from '../state.js?v=20261231-2';
-import { el, dlabel, dshort, num, today, col, vatOf } from '../util.js?v=20261231-2';
-import { allSites, siteById, siteName, sitePeriod, siteKind, siteDone, siteDoneDate, safetyManaged } from '../derive.js?v=20261231-2';
-import { siteCost } from '../cost.js?v=20261231-2';
-import { liveContracts } from './subcon.js?v=20261231-2';
-import { render } from '../shell.js?v=20261231-2';
-import { secHead, jumpChips, periodBadge, periodBar } from './exec_common.js?v=20261231-2';
+import { S } from '../state.js?v=20261231-3';
+import { el, dlabel, dshort, num, today, col, vatOf } from '../util.js?v=20261231-3';
+import { allSites, siteById, siteName, sitePeriod, siteKind, siteDone, siteDoneDate, safetyManaged } from '../derive.js?v=20261231-3';
+import { siteCost } from '../cost.js?v=20261231-3';
+import { liveContracts } from './subcon.js?v=20261231-3';
+import { render } from '../shell.js?v=20261231-3';
+import { secHead, jumpChips, periodBadge, periodBar } from './exec_common.js?v=20261231-3';
 
 const N = v => Number(v) || 0;
 const f1 = n => (Math.round((n || 0) * 10) / 10).toFixed(1);
 
 /* 시제품 budgetCalc — 현장 원가(실제 투입) · 실행예산 · 예상 최종원가 · 예상 이익 (공급가 기준) */
-export function budgetCalc(sid) {
+export function budgetCalc(sid, ov) {
   const s = siteById(sid) || {};
   const c = siteCost(sid, '');
   const actualBy = { labor: c.lab, mat: c.mat, equip: c.eq, exp: c.ex, sub: c.out + c.venLab };
   const bm = new Map(S.data.budgets.filter(b => b.site_id === sid).map(b => [b.cat, b]));
-  const pr = (+s.progress || 0) / 100;
+  const pr = ((ov && ov.progress != null) ? Number(ov.progress) : (+s.progress || 0)) / 100;
   const defs = [['labor', '노무비'], ['mat', '자재비'], ['equip', '장비비'], ['exp', '경비'], ['sub', '외주비']];
   const rows = defs.map(([k, name]) => {
     const budget = bm.has(k) ? Number(bm.get(k).budget) || 0 : 0;
@@ -30,7 +30,7 @@ export function budgetCalc(sid) {
   const sum = rows.reduce((a, r) => ({ budget: a.budget + r.budget, act: a.act + r.act, forecast: a.forecast + r.forecast, diff: a.diff + r.diff }), { budget: 0, act: 0, forecast: 0, diff: 0 });
   sum.ar = sum.budget ? sum.act / sum.budget * 100 : 0; sum.dr = sum.budget ? sum.diff / sum.budget * 100 : 0;
   const contract = N(s.amount), profit = contract - sum.forecast, margin = contract ? profit / contract * 100 : 0;
-  const prevP = N(s.prev_progress) / 100, curRate = pr - prevP, curAmt = contract * curRate, vat = Math.floor(curAmt * 0.1), claim = curAmt + vat, cum = contract * pr;
+  const prevP = ((ov && ov.prevProgress != null) ? Number(ov.prevProgress) : N(s.prev_progress)) / 100, curRate = pr - prevP, curAmt = contract * curRate, vat = Math.floor(curAmt * 0.1), claim = curAmt + vat, cum = contract * pr;
   let vatSum = 0; rows.forEach(r => { if (r.k !== 'labor') vatSum += vatOf(r.act); });
   return { rows, sum, contract, profit, margin, prevAmt: contract * prevP, curRate, curAmt, vat, claim, cum, pr, vat3sum: { supply: sum.act, vat: vatSum, total: sum.act + vatSum } };
 }

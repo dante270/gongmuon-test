@@ -1,5 +1,5 @@
 // 앱 전역 상태 (단일 인스턴스)
-import { today } from './util.js?v=20261231-2';
+import { today } from './util.js?v=20261231-3';
 
 export const emptyData = () => ({
   sites: [],
@@ -19,7 +19,7 @@ export const emptyData = () => ({
   materials: [], extraWorks: [], rentals: [], costPays: [], costDues: [],           // 현장 원가 (본사·대표. 소장은 담당 현장 rentals 만)
   refunds: [],                                                  // 소장용: 본사가 돌려준 선지급 경비
   budgets: [], budgetItems: [], receiptDocs: [], sitePhotos: [], // v2.1 — 실행예산·단가표·영수증 문서·현장 사진
-  board: null,                                                  // v=20261231-2 — 현장소장 전용 RPC(my_bill_board) 보드: 외주 계약·기성·지급·추가공사·실행예산·도급금액
+  board: null,                                                  // v=20261231-3 — 현장소장 전용 RPC(my_bill_board) 보드: 외주 계약·기성·지급·추가공사·실행예산·도급금액
 });
 
 // 공무·정산 > 협력업체(외주) 화면의 입력 상태
@@ -55,8 +55,8 @@ export const S = {
   // 화면별 입력 상태
   csite: '',                                                    // 확인 탭 현장 필터
   ceoM: '',                                                     // 대표 요약 · 월별 투입비 검색월
-  money: { site: '' },                                          // v=20261231-2 — 대표 원가·기성 화면에서 고른 현장
-  lastJump: '',                                                 // v=20261231-2 — 탭 드롭다운 점프 메뉴로 마지막에 이동한 섹션 id
+  money: { site: '' },                                          // v=20261231-3 — 대표 원가·기성 화면에서 고른 현장
+  lastJump: '',                                                 // v=20261231-3 — 탭 드롭다운 점프 메뉴로 마지막에 이동한 섹션 id
   daily: emptyDaily(),
   receipt: emptyReceipt(),
   bill: emptyBill(),

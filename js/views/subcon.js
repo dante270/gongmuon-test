@@ -1,13 +1,14 @@
 // 협력업체(외주) 계약 · 변경 · 기성 · 지급 · 계약서 파일 + 거래처 명부
 //   본사: 등록·수정 / 대표: 보기만 / 소장: 담당 현장의 업체별 계약금액·지급액·잔액만 (서버가 그 값만 보낸다)
 //   금액은 모두 공급가액(부가세 별도). 계약금액은 변경계약 반영 후 금액.
-import { S } from '../state.js?v=20261231-2';
-import { el, col, stat, table, td, today, addD, dayDiff, dshort, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261231-2';
-import { live, rentAmt } from '../cost.js?v=20261231-2';
-import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261231-2';
-import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261231-2';
-import { BUCKET } from '../config.js?v=20261231-2';
-import { render, reloadNow } from '../shell.js?v=20261231-2';
+import { S } from '../state.js?v=20261231-3';
+import { el, col, stat, table, td, today, addD, dayDiff, dshort, dlabel, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261231-3';
+import { live, rentAmt } from '../cost.js?v=20261231-3';
+import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261231-3';
+import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261231-3';
+import { BUCKET } from '../config.js?v=20261231-3';
+import { render, reloadNow } from '../shell.js?v=20261231-3';
+import { secHead, siteBarHTML } from './exec_common.js?v=20261231-3';
 
 const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const vatOf = n => Math.floor((n || 0) * 0.1);
@@ -102,54 +103,72 @@ export function viewSubs(tabs, embedded) {
 }
 
 function viewSubsHq(tabs, embedded) {
+  // v=20261231-3 — 시제품(app.html v4.18) subSheetHTML 구조: sitebar(선택 현장) + 4 외주(협력업체)·도급계약 secHead + 표 + 거래처 명부
   const ro = isExec();   // 대표 · 보기 전용 — 등록·변경·확정·지급·삭제 버튼을 숨긴다
   const st = S.sub, sites = allSites();
-  if (st.site && !sites.some(s => s.id === st.site)) st.site = '';
-  const every = liveContracts(), list = st.site ? every.filter(c => c.k.site_id === st.site) : every, T = totals(list);
-  const wait = sum(list, c => c.claims.filter(x => x.status === '청구' || x.status === '상신').length);
-  const wrap = col();
-  wrap.append(el('div', { class: 'row', style: 'gap:8px 12px' },
-    el('div', { style: 'flex:1 1 100%; min-width:0' }, el(embedded ? 'h2' : 'h1', { text: embedded ? '외주 도급계약' : '공무·정산' }),
-      el('div', { class: 'sub' }, ro
-        ? '협력업체 외주 계약과 미지급금 현황을 회사 전체 기준으로 열람합니다 (대표 · 보기 전용 — 등록·변경·확정·지급 처리는 본사가 합니다). 금액은 공급가 · VAT(10% 절사) · 합계 3열 통일입니다.'
-        : '협력업체 외주 계약은 본사가 총괄 관리합니다. 확정 기성 대비 미지급액은 [지급 처리]로 부분·전액 지급을 기록합니다. 금액은 공급가 · VAT(10% 절사) · 합계 3열 통일입니다.')),
-    // 현장 선택기는 제목·설명 아래 별도 줄(좌측 정렬 · 넉넉한 폭) — 긴 현장명이 잘리지 않게
-    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%; margin:0' }, '현장', el('select', { id: 'out-site', title: st.site ? siteName(st.site) : '전체 현장', onchange: e => { st.site = e.target.value; render(); } },
-      el('option', { value: '', selected: !st.site }, '전체 현장'), sites.map(s => el('option', { value: s.id, selected: s.id === st.site }, s.name))))));
-  if (tabs) wrap.append(tabs);
-  // 상단 KPI — 1행 '계약 기준' 4장 + 2행 '기성·지급 기준' 4장 (2줄 4열 그리드 · 억 단위 금액도 잘리지 않게 여유 배치)
+  if (!sites.length) return el('div', { class: 'card empty' }, '현장을 먼저 등록하면 외주 계약을 넣을 수 있습니다.');
+  if (!st.site || !sites.some(s => s.id === st.site)) st.site = sites[0].id;
+  const sid = st.site;
+  const every = liveContracts(), list = every.filter(c => c.k.site_id === sid), T = totals(list);
   const vatT = list.reduce((t, c) => t + vatOf(c.amt), 0);
-  wrap.append(el('div', { class: 'stats kpi2', id: 'sub-kpi' },
-    stat('외주 계약', list.length + '건'), stat('계약금액 (공급가)', man(T.amt)), stat('계약 VAT (10% 절사)', man(vatT)), stat('계약 합계 (공급가+VAT)', man(T.amt + vatT)),
-    stat('기성 확정 누계', man(T.conf)), stat('지급 누계', man(T.paid)), stat('미지급금 (공급가 기준)', man(T.unpaid)), stat('계약 잔액 (계약−지급)', man(T.amt - T.paid))));
-  if (wait) wrap.append(el('div', { class: 'note warn' }, '확인 대기 중인 기성 청구가 ' + wait + '건 있습니다. 아래 표에서 계약을 열어 확정해 주세요.'));
+  const wrap = col();
+
+  wrap.append(siteBarHTML(sites, sid, id => { st.site = id; render(); }));
+  if (tabs) wrap.append(tabs);
+
+  const right = el('span', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' },
+    el('span', { class: 'chip or', id: 'reg-sub-count' }, list.length + '건'),
+    ro ? el('span', { class: 'chip' }, '조회 전용')
+      : el('button', { type: 'button', class: 'btn sm', id: 'ven-open-btn', onclick: () => {
+        st.venOpen = true; render();
+        setTimeout(() => { const n = document.getElementById('ven-card'); if (n) { try { n.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { n.scrollIntoView(); } } }, 30);
+      } }, '거래처 명부'),
+    ro ? null : el('button', { type: 'button', class: 'btn pri sm', id: 'btn-add-sub', onclick: () => openNewSubModal() }, '+ 외주 도급계약 등록'));
+
+  const chgChip = c => {
+    if (!c.changes.length) return el('span', { class: 'ksub' }, '—');
+    const ch = sortBy(c.changes, x => String(x.changed_on || x.created_at || ''))[c.changes.length - 1];
+    const d = (Number(ch.amount_after) || 0) - (Number(ch.amount_before) || 0);
+    return el('span', { class: 'chip', title: (ch.reason || '') + ' · ' + dshort(ch.changed_on || ch.created_at || '') },
+      (ch.changed_on || ch.created_at ? dlabel(String(ch.changed_on || ch.created_at).slice(0, 10)).replace(/^(\d+)월 (\d+)일.*$/, '$1/$2') + ' ' : '')
+      + (d >= 0 ? '+' : '−') + num(Math.abs(d)) + (ch.reason ? ' · ' + ch.reason : ''));
+  };
 
   const rows = list.map(c => el('tr', { class: 'click', 'data-sub-id': c.id, onclick: () => openSub(c.id) },
-    td(siteName(c.k.site_id)), td(el('div', null, el('b', null, c.v.name), c.wait ? el('div', null, el('span', { class: 'pill entered' }, '기성 확인 대기')) : null)),
-    td(el('div', null, c.k.trade, period(c.k) ? el('div', { class: 'ksub' }, period(c.k)) : null, el('div', { class: 'ksub' }, '지급기한 ', dueChip(c)))),
+    td(el('div', null, el('b', null, c.v.name), c.wait ? el('div', null, el('span', { class: 'pill entered' }, '기성 확인 대기')) : null)),
+    td(c.k.trade),
     td(won(c.amt), 'n'), td(num(vatOf(c.amt)), 'n'), td(won(c.amt + vatOf(c.amt)), 'n'),
-    td(el('div', null, won(c.conf), el('div', { class: 'ksub' }, c.rate + '% · 지급 누계 ' + won(c.paid))), 'n'),
-    td(el('div', null, el('b', { style: c.unpaid > 0 ? 'color:var(--bad)' : null }, won(c.unpaid)), el('div', { class: 'ksub' }, '잔액 ' + won(c.amt - c.paid))), 'n'),
-    td(ro
-      ? (c.unpaid > 0 ? el('span', { class: 'chip warn' }, '미지급 ' + won(c.unpaid)) : el('span', { class: 'chip ok' }, '지급 완료'))
-      : (c.unpaid > 0 ? el('button', { type: 'button', class: 'btn sm pri', id: 'sub-pay-' + c.id, 'aria-label': c.v.name + ' 미지급금 지급 처리', onclick: e => { e.stopPropagation(); openSubPay(c); } }, '지급 처리') : el('span', { class: 'chip ok' }, '지급 완료'))),
-    td(el('button', { type: 'button', class: 'btn sm', 'aria-label': c.v.name + ' ' + c.k.trade + ' 계약 ' + (ro ? '보기' : '관리') }, ro ? '보기' : '관리'))));
+    td(chgChip(c)),
+    td(won(c.conf), 'n'), td(won(c.paid), 'n'),
+    td(el('b', { style: c.unpaid > 0 ? 'color:var(--bad)' : null }, won(c.unpaid)), 'n'),
+    td(ro ? el('span', { class: 'ksub' }, '조회만')
+      : el('button', { type: 'button', class: 'btn sm', id: 'sub-chg-' + c.id, 'aria-label': c.v.name + ' ' + c.k.trade + ' 변경계약 · 기성 · 지급 관리', onclick: e => { e.stopPropagation(); openSub(c.id); } }, '변경계약'))));
   const b = v => el('b', null, v);
-  const foot = el('tr', null, td(b('합계')), td(''), td(''), td(b(won(T.amt)), 'n'), td(b(num(list.reduce((t, c) => t + vatOf(c.amt), 0))), 'n'), td(b(won(T.amt + list.reduce((t, c) => t + vatOf(c.amt), 0))), 'n'), td(b(won(T.conf)), 'n'), td(b(won(T.unpaid)), 'n'), td(''), td(''));
+  const foot = el('tr', null, td(b('합계 ' + list.length + '건')), td(''), td(b(won(T.amt)), 'n'), td(b(num(vatT)), 'n'), td(b(won(T.amt + vatT)), 'n'), td(''),
+    td(b(won(T.conf)), 'n'), td(b(won(T.paid)), 'n'), td(b(won(T.unpaid)), 'n'), td(''));
+
   const csv = () => {
     const h = ['현장', '협력업체', '사업자번호', '공종', '계약 시작', '계약 종료', '최초 계약금액', '변경 후 계약금액(공급가액)', '부가세', '합계', '변경계약 횟수', '기성 확정 누계', '기성률(%)', '지급 누계', '미지급 기성', '잔액(계약-지급)', '지급기한(참고)'];
     const L = list.map(c => { const x = dueOf(c); return [siteName(c.k.site_id), c.v.name, bizFmt(c.v.biz_no), c.k.trade, c.k.start_date || '', c.k.end_date || '', c.orig, c.amt, vatOf(c.amt), c.amt + vatOf(c.amt), c.changes.length, c.conf, c.rate, c.paid, c.unpaid, c.amt - c.paid, x ? x.due : '']; });
-    downloadCsv('공무온_외주현황_' + today() + '_' + (st.site ? siteName(st.site) : '전체현장') + '.csv', [h, ...L]);
+    downloadCsv('공무온_외주현황_' + today() + '_' + siteName(sid) + '.csv', [h, ...L]);
   };
-  wrap.append(el('section', { class: 'card flat', id: 'sub-list' },
-    el('div', { class: 'hd' }, el('div', { class: 'row between', style: 'align-items:center' },
-      el('div', null, el('h2', { style: 'margin:0' }, '현장별 · 업체별 외주 현황'), el('div', { class: 'sub' }, '행을 누르면 변경계약·기성·지급·계약서를 관리합니다. 계약금액은 변경계약 반영 후 공급가액(부가세 별도)입니다.'), el('div', { class: 'ksub' }, '공급가 · VAT(10% 원미만 절사) · 합계 3열 · 미지급금은 확정 기성 − 지급 누계(공급가 기준)')),
-      el('button', { type: 'button', class: 'btn', disabled: list.length ? null : true, onclick: csv }, 'CSV 다운로드'))),
-    list.length ? table(['현장', '협력업체', '공종 · 기간', '공급가(계약)', 'VAT', '합계', '기성 확정 · 지급 누계', '미지급금 · 잔액', ro ? '지급 상태' : '지급 처리', ''], rows, foot, [3, 4, 5, 6, 7]) : el('div', { class: 'empty' }, '등록된 외주 계약이 없습니다.'),
-    el('div', { class: 'ksub', style: 'padding:8px 16px 12px' }, '지급기한은 하도급법상 지급기한(목적물 수령일부터 60일)을 기성 확정일부터 세어 본 참고값입니다. 실제 기한은 계약 조건과 수령일을 확인하세요.')));
 
-  if (!ro) wrap.append(newContractCard(sites, every));
-  const gone = contracts().filter(c => !live(c.k) && (!st.site || c.k.site_id === st.site));
+  wrap.append(el('section', { class: 'card regsec', id: 'reg-sub' },
+    secHead(1, '외주(협력업체) · 도급계약', '업체·공종·계약금액 등록과 변경계약 기록 — 기성 확정·지급은 기성·외주 탭과 연동됩니다', right),
+    list.length
+      ? el('div', { class: 'scroll', style: 'margin-top:8px' }, el('table', { class: 'tbl', id: 'sub-list-table' },
+        el('thead', null, el('tr', null, ['업체', '공종', '계약 공급가액', '부가세 (10%)', '계약 합계 (VAT 포함)', '최근 변경계약', '기성 확정 (공급가)', '기지급액', '잔액', ''].map((h, i) => el('th', { class: i >= 2 && i <= 8 ? 'n' : null }, h)))),
+        el('tbody', null, rows), el('tfoot', null, foot)))
+      : el('div', { class: 'empty', style: 'margin-top:8px' }, '등록된 외주 도급계약이 없습니다.'),
+    el('div', { class: 'row', style: 'gap:4px 18px;margin-top:8px;flex-wrap:wrap', id: 'sub-summary' },
+      el('span', { class: 'ksub' }, '계약 합계(공급가) ' + won(T.amt)), el('span', { class: 'ksub' }, '기성 확정(공급가) ' + won(T.conf)),
+      el('span', { class: 'ksub' }, '기지급 ' + won(T.paid)), el('span', { class: 'ksub' }, '잔액 ' + won(T.amt - T.paid)),
+      el('span', { class: 'ksub' }, '미지급(확정−지급) ' + won(T.unpaid)),
+      el('span', { style: 'flex:1 1 auto' }),
+      el('button', { type: 'button', class: 'btn sm', id: 'sub-csv', disabled: list.length ? null : true, onclick: csv }, 'CSV 다운로드')),
+    el('div', { class: 'ksub', style: 'margin-top:4px' }, '부가세 10% 별도(합계 = 공급가 + Math.floor(공급가 × 10%)) · 기성 탭 외주 현황표에 3열로 표시됩니다. 행을 누르면 변경계약·기성·지급·계약서를 관리합니다.')));
+
+  const gone = contracts().filter(c => !live(c.k) && c.k.site_id === sid);
   if (gone.length) wrap.append(el('section', { class: 'card' }, el('details', null, el('summary', null, '지운 계약 ' + gone.length + '건'),
     table(['현장', '협력업체', '공종', '계약금액', '지운 날', ''], gone.map(c => el('tr', null, td(siteName(c.k.site_id)), td(c.v.name), td(c.k.trade), td(won(c.amt), 'n'), td(dshort(c.k.deleted_at) + (whoName(c.k.deleted_by) ? ' · ' + whoName(c.k.deleted_by) : '')),
       td(ro ? '' : el('button', { type: 'button', class: 'btn sm', onclick: e => run(e.target, () => updateRow('sub_contracts', c.id, { deleted_at: null }), c.v.name + ' 계약을 되살렸습니다.') }, '되살리기')))), null, [3]))));
@@ -157,9 +176,10 @@ function viewSubsHq(tabs, embedded) {
   return wrap;
 }
 
-// 외주 계약 등록 — 다시 그려져도 적던 값이 남도록 입력값을 S.sub.form 에 둔다.
-function newContractCard(sites, every) {
-  const st = S.sub, F = st.form;
+// 외주 계약 등록 — 시제품 openRegSub 모달 구조. 다시 그려져도 적던 값이 남도록 입력값을 S.sub.form 에 둔다.
+export function openNewSubModal() {
+  if (isExec()) return;
+  const st = S.sub, F = st.form, sites = allSites(), every = liveContracts();
   const bind = (key, node) => { if (F[key] != null) node.value = F[key]; node.addEventListener('input', () => { F[key] = node.value; }); return node; };
   if (!sites.some(s => s.id === F.site)) F.site = st.site || (sites[0] || {}).id || '';
   const f = {
@@ -181,7 +201,7 @@ function newContractCard(sites, every) {
     const c = past.find(x => x.id === id);
     F.from = c ? id : '';
     if (c) { F.vendor = c.v.name; F.trade = c.k.trade; F.memo = c.k.memo || ''; }
-    st.open = true; render();
+    closeModal(); openNewSubModal();
   };
   const nameEl = el('span', { class: 'sub' }, st.file ? st.file.name : '계약서 미첨부');
   const save = el('button', { type: 'button', class: 'btn pri', id: 'sub-save', onclick: () => {
@@ -193,22 +213,22 @@ function newContractCard(sites, every) {
     if (!trade) { flash('공종(계약 범위)을 적어 주세요.', 'warn'); f.trade.focus(); return; }
     if (!reg && !window.confirm(vname + '은(는) 명부에 없는 업체입니다. 명부에 함께 등록하고 계약을 저장할까요?')) return;
     run(save, () => createSubContract({ company_id: S.company.id, site_id: f.site.value, vendor_name: vname, trade, start_date: f.start.value || null, end_date: f.end.value || null, amount, memo: f.memo.value.trim() }, st.file),
-      vname + ' 외주 계약(' + won(amount) + ')을 등록했습니다.', () => { S.sub.form = { site: f.site.value }; S.sub.file = null; render(); });
+      vname + ' 외주 계약(' + won(amount) + ')을 등록했습니다.', () => { S.sub.form = { site: f.site.value }; S.sub.file = null; closeModal(); refreshSubs(); });
   } }, '외주 계약 저장');
-  if (!sites.length) return el('section', { class: 'card empty' }, '현장을 먼저 등록하면 외주 계약을 넣을 수 있습니다.');
-  return el('section', { class: 'card', id: 'sub-new' }, el('details', { open: st.open || null, ontoggle: e => { st.open = e.target.open; } },
-    el('summary', null, '+ 외주 계약 등록'),
-    el('div', { class: 'col', style: 'gap:10px;padding-top:8px' },
-      past.length ? el('label', { class: 'f', style: 'flex:none' }, '지난 계약 불러오기',
-        el('select', { id: 'sub-from', onchange: e => fill(e.target.value) }, el('option', { value: '' }, '불러오지 않음'), past.map(c => el('option', { value: c.id, selected: c.id === F.from }, c.v.name + ' · ' + c.k.trade + ' · ' + siteName(c.k.site_id)))),
-        el('div', { class: 'sub' }, from ? siteName(from.k.site_id) + ' 계약(' + won(from.amt) + ')에서 업체·공종·비고를 채웠습니다. 현장·기간·금액을 확인해 주세요.' : '업체·공종·비고를 채웁니다. 금액과 기간은 새로 적습니다.')) : null,
-      el('div', { class: 'row' }, el('label', { class: 'f' }, '현장', f.site), el('label', { class: 'f' }, '협력업체', f.vendor), el('label', { class: 'f', style: 'flex:2 1 220px' }, '공종 (계약 범위)', f.trade)),
-      el('div', { class: 'row', style: 'align-items:start' }, el('label', { class: 'f' }, '계약 시작일', f.start), el('label', { class: 'f' }, '계약 종료일', f.end), el('label', { class: 'f' }, '계약금액 (공급가액, 원)', f.amount, vatOut)),
-      el('div', { class: 'row', style: 'align-items:end' }, el('label', { class: 'f', style: 'flex:2 1 240px' }, '비고', f.memo),
-        el('div', { class: 'row', style: 'gap:8px;align-items:center' }, filePick('계약서 첨부', file => { st.file = file; nameEl.textContent = file.name; }), nameEl)),
-      el('div', { class: 'row', style: 'align-items:center' }, save, el('span', { class: 'sub', style: 'flex:1 1 220px' }, '계약서는 PDF·한글·워드·사진, 20MB까지. 비공개로 보관하며 본사와 대표만 열 수 있습니다.')))));
+  if (!sites.length) { flash('현장을 먼저 등록하면 외주 계약을 넣을 수 있습니다.', 'warn'); return; }
+  const body = el('div', { class: 'col', id: 'sub-new', style: 'gap:10px' },
+    el('div', { class: 'sub' }, siteName(F.site) + ' · 계약 → 기성 → 지급 (금액은 공급가액 기준, 부가세 별도)'),
+    past.length ? el('label', { class: 'f', style: 'flex:none' }, '지난 계약 불러오기',
+      el('select', { id: 'sub-from', onchange: e => fill(e.target.value) }, el('option', { value: '' }, '불러오지 않음'), past.map(c => el('option', { value: c.id, selected: c.id === F.from }, c.v.name + ' · ' + c.k.trade + ' · ' + siteName(c.k.site_id)))),
+      el('div', { class: 'sub' }, from ? siteName(from.k.site_id) + ' 계약(' + won(from.amt) + ')에서 업체·공종·비고를 채웠습니다. 현장·기간·금액을 확인해 주세요.' : '업체·공종·비고를 채웁니다. 금액과 기간은 새로 적습니다.')) : null,
+    el('div', { class: 'row' }, el('label', { class: 'f' }, '현장', f.site), el('label', { class: 'f' }, '협력업체', f.vendor), el('label', { class: 'f', style: 'flex:2 1 220px' }, '공종 (계약 범위)', f.trade)),
+    el('div', { class: 'row', style: 'align-items:start' }, el('label', { class: 'f' }, '계약 시작일', f.start), el('label', { class: 'f' }, '계약 종료일', f.end), el('label', { class: 'f' }, '계약금액 (공급가액, 원)', f.amount, vatOut)),
+    el('div', { class: 'row', style: 'align-items:end' }, el('label', { class: 'f', style: 'flex:2 1 240px' }, '비고', f.memo),
+      el('div', { class: 'row', style: 'gap:8px;align-items:center' }, filePick('계약서 첨부', file => { st.file = file; nameEl.textContent = file.name; }), nameEl)),
+    el('div', { class: 'ksub' }, '계약서는 PDF·한글·워드·사진, 20MB까지. 비공개로 보관하며 본사와 대표만 열 수 있습니다.'));
+  openModal('외주(협력업체) · 도급계약 등록', body, [el('button', { type: 'button', class: 'btn', id: 'sub-cancel', onclick: closeModal }, '취소'), save]);
+  setTimeout(() => { const v = document.getElementById('sub-vendor'); if (v) v.focus(); }, 30);
 }
-
 /* ===================== 미지급금 지급 처리 (부분 · 전액) ===================== */
 
 export function openSubPay(c) {
@@ -298,7 +318,7 @@ export function openSub(id) {
         } }, '변경계약 반영')));
     }
 
-    // 기성 청구 · 확정 (v=20261231-2 — ①접수 '청구' → ②현장소장 검토·상신 '상신' → ③본사·대표 승인 '확정' / '반려')
+    // 기성 청구 · 확정 (v=20261231-3 — ①접수 '청구' → ②현장소장 검토·상신 '상신' → ③본사·대표 승인 '확정' / '반려')
     const clSec = el('section', null, h3('기성 청구 · 확정 (확정 누계 ' + won(c.conf) + ', 기성률 ' + c.rate + '%)'),
       c.claims.length ? table(['회차', '청구일', '청구액', '소장 검토 · 확정액', '상태', ''], c.claims.map(x => {
         const done = x.status === '확정', submitted = x.status === '상신', rejected = x.status === '반려';

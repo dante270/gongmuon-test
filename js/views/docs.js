@@ -1,11 +1,12 @@
 // 서류 탭 (v2.1) — 근로기준법 §17 월별 근로계약서 · 당일 단가 변경 확인서 · §48 임금명세서 · 신고기한(10/15/말일)·8일 룰 ·
 //   현장 사진대지(자동) · 제출용 서류 4묶음(안전관리비 5종/4종 · 출역·노무비 · 법정서류 · 대관) 미리보기/인쇄
-import { S } from '../state.js?v=20261231-2';
-import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261231-2';
-import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, flash, openModal, closeModal } from '../util.js?v=20261231-2';
-import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged, isLegacyExemptContract, isLegacyExempt, siteLaborRoster } from '../derive.js?v=20261231-2';
-import { minWageFor } from '../config.js?v=20261231-2';
-import { render, reloadNow, setTab } from '../shell.js?v=20261231-2';
+import { S } from '../state.js?v=20261231-3';
+import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261231-3';
+import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, mlabel, flash, openModal, closeModal } from '../util.js?v=20261231-3';
+import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged, isLegacyExemptContract, isLegacyExempt, siteLaborRoster } from '../derive.js?v=20261231-3';
+import { minWageFor } from '../config.js?v=20261231-3';
+import { render, reloadNow, setTab } from '../shell.js?v=20261231-3';
+import { secHead, siteBarHTML } from './exec_common.js?v=20261231-3';
 
 // 이름 목록은 이름이 많은 회사(수십~수백 명)에서도 칩이 화면을 넘치지 않게 앞 5명까지만 적는다
 const names5 = list => list.slice(0, 5).join(', ') + (list.length > 5 ? ' 외 ' + (list.length - 5) + '명' : '');
@@ -29,11 +30,11 @@ export function viewDocs() {
   const site = siteById(sid) || {};
   const wrap = col();
 
+  // v=20261231-3 — 시제품 v4.18 구조: 현장바(sitebar) + 월 필터 한 줄 + ① 근로계약·임금명세서 ② 월말 마감·신고·기성·준공 ③ 현장 사진대지(+ 테스트본 제출용 서류 4묶음)
+  wrap.append(siteBarHTML(sites, sid, id => { S.docs.site = id; render(); }));
   wrap.append(el('div', { class: 'expfbar', id: 'dc-filter' },
-    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
-      el('select', { id: 'dc-site', onchange: e => { S.docs.site = e.target.value; render(); } }, sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name)))),
-    el('label', { class: 'f', style: 'flex:0 1 220px; max-width:100%' }, '월',
-      el('input', { id: 'dc-month', type: 'month', value: month, onchange: e => { if (e.target.value) { S.docs.month = e.target.value; render(); } } }))));
+    el('label', null, '월', el('input', { id: 'dc-month', type: 'month', value: month, onchange: e => { if (e.target.value) { S.docs.month = e.target.value; render(); } } })),
+    el('span', { class: 'ksub' }, '근로계약·임금명세서·신고 자료는 이 달 기준입니다 · 이번 현장: ', el('b', { style: 'color:var(--ink)' }, site.name || ''))));
 
   const logs = S.data.dailyLogs.filter(l => l.site_id === sid && String(l.log_date).startsWith(month)).slice().sort((a, b) => (a.log_date < b.log_date ? 1 : -1));
   const logIds = new Set(logs.map(l => l.id));
@@ -49,35 +50,31 @@ export function viewDocs() {
   const overrides = lwAll.filter(w => w.is_wage_override && Number(w.work_qty) > 0);
   const minW = minWageFor(month);
 
-  /* ================= A. 근로계약 · 임금명세서 ================= */
+  /* ================= ① 근로계약 · 임금명세서 (시제품 contractCardHTML) ================= */
   const priceMap = {};
-  for (const w of roster) { (priceMap[w.job || '—'] = priceMap[w.job || '—'] || {})[w.pay_type || '직영'] = Math.max(priceMap[w.job || '—'][w.pay_type || '직영'] || 0, Number(w.wage) || 0); }
-  const priceRows = Object.keys(priceMap).sort().map(job => el('tr', null, td(job),
-    td(priceMap[job]['직영'] ? num(priceMap[job]['직영']) : '—', 'n'), td(priceMap[job]['사무소'] ? num(priceMap[job]['사무소']) : '—', 'n'), td(priceMap[job]['업체'] ? num(priceMap[job]['업체']) : '—', 'n')));
+  for (const w of roster) { const p = w.pay_type === '직영' ? '직영' : w.pay_type === '사무소' ? '사무소' : '업체'; (priceMap[w.job || '—'] = priceMap[w.job || '—'] || { '직영': '', '사무소': '', '업체': '' }); if (!priceMap[w.job || '—'][p]) priceMap[w.job || '—'][p] = num(w.wage); }
+  const priceRows = Object.keys(priceMap).sort().map(job => { const m = priceMap[job];
+    return el('tr', null, el('td', null, job), el('td', { class: 'n' }, m['직영'] || '—'), el('td', { class: 'n' }, m['사무소'] || '—'), el('td', { class: 'n' }, m['업체'] || '—')); });
 
   const aCard = el('section', { class: 'card', id: 'contract-card' },
-    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '근로계약 · 임금명세서 (당일 단가 변경 자동 연동)'),
+    secHead(1, '근로계약 · 임금명세서', '근로기준법 §17·§48 — 당일 단가 변경 자동 연동',
       overrides.length ? el('span', { class: 'chip warn', id: 'contract-badge' }, '단가 변경 ' + overrides.length + '명 · 계약서 연동')
-        : el('span', { class: 'chip ok', id: 'contract-badge' }, '이 달 단가 변경 0명')),
+        : el('span', { class: 'chip ok', id: 'contract-badge' }, '최근 단가 변경 0명')),
     el('div', { class: 'ksub', style: 'margin-top:4px' }, '월별 근로계약서(근로기준법 §17) 제4조 — "현장 작업 배정에 따라 타 직종 업무를 수행한 날에는 사전 고지된 직종별 단가표에 따라 당일 일당을 적용한다." 단가가 바뀐 날만 변경 확인서(1일 계약 확인)와 일자별 임금명세서(§48)가 자동으로 갱신됩니다.'),
     el('div', { class: 'scroll', style: 'margin-top:8px' }, el('table', { class: 'tbl ctable' },
       el('thead', null, el('tr', null, el('th', null, '직종별 단가표 (원/일)'), el('th', { class: 'n' }, '직영'), el('th', { class: 'n' }, '사무소'), el('th', { class: 'n' }, '업체'))),
-      el('tbody', null, priceRows.length ? priceRows : el('tr', null, td('명부에 근로자가 없습니다.')))))
-  );
-
-  // 월별 근로계약서 (§17) — 미서명 명단은 칩에 나열하지 않고 요약 + 펼침 목록으로 보여 준다 (278명 한 줄 넘침 방지)
-  const contractRow = el('div', { class: 'ovrow', id: 'monthly-contract-row' },
-    el('div', { class: 'ovl' },
-      el('b', null, '월별 근로계약서 (§17) ', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok'), id: 'contract-sign-chip' }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length + '명' : '')),
-        ),
-      el('span', { class: 'ksub' }, Number(month.slice(5)) + '월분 · 1일 소정근로 8시간 · 일급·주휴(§55)·연차(§60)·가산(§56)·직종별 단가표 연동 단서 포함 · 최저임금 ' + num(minW.hourly) + '원/시'),
-      unsigned.length ? el('details', { class: 'ovnames', id: 'contract-unsigned-names' },
-        el('summary', null, '미서명 명단 보기 (' + unsigned.length + '명)'),
-        el('div', { class: 'ovnames-list', id: 'contract-unsigned-list' }, unsigned.map(w => w.name).join(', '))) : null),
-    el('div', { class: 'ovact' },
-      el('button', { type: 'button', class: 'btn sm', id: 'btn-contract-preview', onclick: () => openContractPreview() }, '표준 계약서 미리보기'),
-      ro ? null : el('button', { type: 'button', class: 'btn sm pri', id: 'btn-contract-manage', onclick: () => { S.labor.site = sid; S.labor.month = month; setTab('docs', 'labor'); } }, '근로계약서 작성·서명 관리')));
-  aCard.append(contractRow);
+      el('tbody', null, priceRows.length ? priceRows : el('tr', null, td('명부에 근로자가 없습니다.'))))),
+    // 월별 근로계약서 (§17) — 미서명 명단은 칩에 나열하지 않고 요약 + 펼침 목록으로 보여 준다
+    el('div', { class: 'ovrow', id: 'monthly-contract-row' },
+      el('div', { class: 'ovl' },
+        el('b', null, '월별 근로계약서 (§17) ', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok'), id: 'contract-sign-chip' }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length + '명' : ''))),
+        el('span', { class: 'ksub' }, Number(month.slice(5)) + '월분 · 1일 소정근로 8시간 · 일급·주휴(§55)·연차(§60)·가산(§56)·직종별 단가표 연동 단서 포함 · 최저임금 ' + num(minW.hourly) + '원/시'),
+        unsigned.length ? el('details', { class: 'ovnames', id: 'contract-unsigned-names' },
+          el('summary', null, '미서명 명단 보기 (' + unsigned.length + '명)'),
+          el('div', { class: 'ovnames-list', id: 'contract-unsigned-list' }, unsigned.map(w => w.name).join(', '))) : null),
+      el('div', { class: 'ovact' },
+        el('button', { type: 'button', class: 'btn sm pri', id: 'btn-contract-preview', onclick: () => openContractPreview() }, '월별 근로계약서 미리보기'),
+        ro ? null : el('button', { type: 'button', class: 'btn sm', id: 'btn-contract-manage', onclick: () => { S.labor.site = sid; S.labor.month = month; setTab('docs', 'labor'); } }, '근로계약서 작성·서명 관리'))));
 
   if (overrides.length) {
     const ovBox = el('div', { id: 'ov-list' });
@@ -93,11 +90,11 @@ export function viewDocs() {
     }
     aCard.append(ovBox);
   } else {
-    aCard.append(el('div', { class: 'ksub', style: 'margin-top:8px', id: 'ov-empty' }, month + ' 에는 단가가 바뀐 근로자가 없습니다 — 명부 기본 일당 그대로 적용됩니다. 단가가 바뀐 날만 여기에 변경 확인서와 임금명세서가 나타납니다.'));
+    aCard.append(el('div', { class: 'ksub', style: 'margin-top:8px', id: 'ov-empty' }, '단가가 바뀐 근로자가 없습니다 — 명부 기본 일당 그대로 적용됩니다. 단가가 바뀐 날만 여기에 변경 확인서와 임금명세서가 나타납니다.'));
   }
   wrap.append(aCard);
 
-  /* ================= B. 월말 마감 · 신고 · 기한 ================= */
+  /* ================= ② 월말 마감 · 신고 · 기성 · 준공 자동 완성 (시제품 closeoutCardHTML) ================= */
   const nm = nextMonth(month);
   // 4대보험 8일 룰: 이 달 출역일수(일 단위) ≥ 8명
   const daysByWorker = new Map();
@@ -110,27 +107,26 @@ export function viewDocs() {
     daysByWorker.set(k, r);
   }
   const eight = [...daysByWorker.values()].filter(r => r.days.size >= 8 || r.hours >= 60);
-  const dday = d => Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000);
-  const due = (d) => { const r = dday(d); return el('span', { class: 'chip ' + (r < 0 ? 'bad' : r <= 7 ? 'bad' : r <= 20 ? 'warn' : 'ok') }, dshort(d) + (r < 0 ? ' · 지남' : r === 0 ? ' · 오늘' : ' · D-' + r)); };
   const subCnt = (isHQ() || ro) ? S.data.subs.filter(k => k.site_id === sid && !k.deleted_at).length : (S.data.subSum || []).filter(k => k.site_id === sid).length;
   const closeRows = [
-    ['기성청구 (' + Number(month.slice(5)) + '월분)', '기성 탭', el('span', { class: 'chip or' }, '기성 탭에서 초안 생성')],
-    ['하도급 대금 지급 (건산법 §34)', '기성금 수령일부터 15일 이내', el('span', { class: 'chip ' + (subCnt ? 'warn' : 'ok') }, subCnt ? '외주 계약 ' + subCnt + '건 · 수령일 확인' : '외주 계약 없음')],
-    ['원천세 (일용소득세) 신고·납부', '국세청', due(nm + '-10')],
-    ['근로내용확인신고 (고용보험)', '근로복지공단', due(nm + '-15')],
-    ['일용근로소득 지급명세서', '국세청', due(nm + '-' + pad(monthEnd(nm)))],
-    ['4대보험 8일 룰 점검 (국민연금 월 8일 · 건강보험 월 60시간)', '매일 09:00 점검', el('span', { class: 'chip ' + (eight.length ? 'warn' : 'ok') }, '월 8일 이상 출역 ' + eight.length + '명' + (eight.length ? ' (' + names5(eight.map(x => x.name)) + ')' : ''))],
-    ['월별 근로계약서 (§17)', '월 1회 · 신규 즉시', el('span', { class: 'chip ' + (unsigned.length ? 'warn' : 'ok') }, '서명 ' + signedRoster.length + ' / ' + roster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length : ''))],
-    ['준공 서류 묶음', '준공 시 · 발주처·대관', el('span', { class: 'chip ok' }, '아래 4묶음 미리보기')],
+    ['기성청구 (' + mlabel(month) + '분)', today(), '발주처 ' + (site.owner || ''), 'warn', '기성 탭에서 초안 생성'],
+    ['하도급 대금 지급 (건산법 §34)', '기성금 수령일부터 15일 이내', '하수급인(협력업체)', subCnt ? 'warn' : 'ok', subCnt ? '외주 계약 ' + subCnt + '건 · 수령일 미입력 — 수령 즉시 15일 마감 자동 알림 · 지급보증서 확인' : '외주 계약 없음 — 수령 즉시 15일 마감 자동 알림 · 지급보증서 확인'],
+    ['원천세(일용소득세) 신고·납부', nm + '-10', '국세청', 'ok', '일별 소득세·지방소득세 자동 산출 (지급월 다음 달 10일)'],
+    ['근로내용확인신고 (고용보험)', nm + '-15', '근로복지공단', 'ok', mlabel(month) + ' 출역으로 자동 완성 (고용월 다음 달 15일)'],
+    ['일용근로소득 지급명세서', nm + '-' + pad(monthEnd(nm)), '국세청', 'ok', '근로내용확인신고로 갈음 가능 · 미제출 시 2% 가산세'],
+    ['4대보험 8일 룰 점검', '매일 09:00', '—', eight.length ? 'warn' : 'ok', '월 8일 이상 출역 ' + eight.length + '명' + (eight.length ? ' (' + names5(eight.map(x => x.name)) + ') — 국민연금·건강보험 직장가입 대상 점검' : ' — 국민연금·건강보험 직장가입 대상 점검')],
+    ['월별 근로계약서 (§17)', '월 1회 · 신규 즉시', '근로자별 1부', unsigned.length ? 'warn' : 'ok', roster.length + '명 중 서명 ' + signedRoster.length + (unsigned.length ? ' · 미서명 ' + unsigned.length + '명' : ' 완료')],
+    ['준공 서류 묶음', '준공 시', '발주처 · 대관', 'ok', '안전관리비 · 출역·노무비 · 법정서류 자동 묶음'],
   ];
   wrap.append(el('section', { class: 'card', id: 'closeout-card' },
-    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '월말 마감 · 신고 · 기성 · 준공 자동 완성'), el('span', { class: 'chip ok' }, '경리는 전화로 쪼지 않아도 됩니다')),
-    el('div', { class: 'ksub', style: 'margin-top:4px' }, '일보 → 개인별 원장 → 계약·임금명세서 → 신고 데이터 → 기성·묶음이 끊기지 않고 이어집니다. ' + month + ' 기준 · 기한은 일반 원칙이라 휴일이면 다음 날로 넘어갈 수 있으니 노무사에게 확인하세요.'),
-    el('div', { class: 'scroll', style: 'margin-top:8px' }, el('table', { class: 'tbl ctable' },
-      el('thead', null, el('tr', null, el('th', null, '할 일'), el('th', null, '기한'), el('th', null, '제출처 / 상태'))),
-      el('tbody', null, closeRows.map(r => el('tr', null, td(el('b', null, r[0])), td(r[1]), td(r[2]))))))));
+    secHead(2, '월말 마감 · 신고 · 기성 · 준공 자동 완성', '일보 → 원장 → 계약·명세서 → 신고 → 기성·묶음이 끊기지 않고 이어집니다', el('span', { class: 'chip ok' }, '경리는 전화로 쪼지 않아도 됩니다')),
+    el('div', { class: 'ksub', style: 'margin-top:4px' }, '일보 → 개인별 원장 → 계약·임금명세서 → 신고 데이터 → 기성·묶음이 끊기지 않고 이어집니다. ' + mlabel(month) + '분 기준 · 기한은 일반 원칙이라 휴일이면 다음 날로 넘어갈 수 있으니 노무사에게 확인하세요.'),
+    el('div', { class: 'scroll', style: 'margin-top:8px' },
+      el('table', { class: 'tbl ctable' },
+        el('thead', null, el('tr', null, el('th', null, '할 일'), el('th', null, '기한'), el('th', null, '제출처'), el('th', null, '상태'))),
+        el('tbody', null, closeRows.map(r => el('tr', null, el('td', null, el('b', null, r[0])), el('td', null, r[1]), el('td', null, r[2]), el('td', null, el('span', { class: 'chip ' + r[3] }, r[4])))))))));
 
-  /* ================= C. 현장 사진대지 (자동) ================= */
+  /* ================= ③ 현장 사진대지 (자동) (시제품 photoSheetHTML) ================= */
   const photos = S.data.sitePhotos.filter(p => p.site_id === sid).slice().sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)));
   // 안전관리비 정산 관리 「미적용」 현장은 누락 경고·증빙 묶음을 띄우지 않는다 (기존 자료는 보존)
   const safetyAll = S.data.safetyItems.filter(x => x.site_id === sid);
@@ -139,7 +135,7 @@ export function viewDocs() {
   const tiles = [];
   for (const p of photos.slice(0, 12)) {
     const lg = S.data.dailyLogs.find(l => l.id === p.log_id);
-    tiles.push({ kind: 'photo', date: p.log_date, path: p.photo_path, caption: p.caption || (lg && lg.work) || '현장 사진', sub: '일보 사진', role: 'daily' });
+    tiles.push({ kind: 'photo', date: p.log_date, path: p.photo_path, caption: p.caption || (lg && lg.work) || '현장 작업', sub: '일보 사진', role: 'daily' });
   }
   for (const it of safetyItems) for (const [k, d] of Object.entries(it.docs || {})) {
     if (d && d.path && !/\.pdf$/i.test(d.path)) tiles.push({ kind: 'photo', date: it.spent_date || '', path: d.path, bucket: 'safety-docs', caption: it.name + ' · ' + k, sub: '안전관리비 증빙', role: 'safety' });
@@ -147,12 +143,12 @@ export function viewDocs() {
   const missingSafety = safetyItems.filter(x => safeMissing(x).length);
   const cutRisk = missingSafety.reduce((s, x) => s + (Number(x.amount) || 0), 0);
   const sheetTiles = tiles.slice(0, 6);
-  const psGrid = el('div', { class: 'psheet', id: 'photo-sheet-card' });
+  const psGrid = el('div', { class: 'psheet', id: 'photo-sheet-grid' });
   const fillSheet = () => {
     psGrid.replaceChildren();
     for (let i = 0; i < 6; i++) {
       const t = sheetTiles[i];
-      if (!t) { psGrid.append(el('div', { class: 'ptile miss' }, el('div', { class: 'pthumb' }, el('span', { class: 'pcap' }, '사진' ), el('span', { class: 'pbig' }, '사진 없음')), el('b', null, '다음 일보 사진을 올리면 채워집니다'), el('span', null, site.name))); continue; }
+      if (!t) { psGrid.append(el('div', { class: 'ptile miss' }, el('div', { class: 'pthumb ph' }, el('span', { class: 'pcap' }, '사진' ), el('span', { class: 'pbig' }, '사진 없음')), el('b', null, '현장일보 사진을 올리면 채워집니다'), el('span', null, site.name))); continue; }
       const img = el('img', { alt: t.caption, style: 'width:100%;height:110px;object-fit:cover;border-radius:8px;display:block;background:#EEF1F6' });
       getSignedUrl(t.bucket || 'site-photos', t.path).then(u => { img.src = u; }).catch(() => {});
       psGrid.append(el('div', { class: 'ptile' }, el('div', { class: 'pthumb' }, img, el('span', { class: 'pcap' }, dshort(t.date).slice(5))), el('b', null, t.caption), el('span', null, t.sub + ' · ' + site.name)));
@@ -160,14 +156,15 @@ export function viewDocs() {
   };
   fillSheet();
   wrap.append(el('section', { class: 'card', id: 'photo-sheet' },
-    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '현장 사진대지 (자동)'), el('span', { class: 'chip ' + (tiles.length ? 'ok' : 'warn') }, tiles.length ? '사진 ' + tiles.length + '장 → A4 사진대지 6컷' : '사진 없음')),
-    el('div', { class: 'ksub', style: 'margin-top:4px' }, '일보 사진과 안전관리비 사진을 날짜·공정 캡션과 함께 A4 사진대지(6컷)로 자동 편집합니다 — 퇴근 전 30초 컷의 결과물.'),
-    psGrid,
-    el('div', { class: 'row', style: 'margin-top:10px;align-items:center' },
+    secHead(3, '현장 사진대지 (자동)', '현장일보에 등록된 시공·공정 사진을 날짜·위치·공정 캡션과 함께 A4 사진대지로 자동 편집합니다',
+      el('span', { class: 'chip ' + (tiles.length ? 'ok' : 'warn'), id: 'photo-sheet-chip' }, tiles.length ? '사진 ' + tiles.length + '장 → A4 사진대지 6컷' : '사진 없음')),
+    el('div', { class: 'ksub', style: 'margin-top:4px' }, '현장일보에 등록된 시공·공정 사진을 ', el('b', null, '날짜·위치·공정 캡션'), '과 함께 A4 사진대지로 자동 편집합니다. (안전관리비 사진은 안전관리비 탭의 제출서류 사진대지에서 인쇄합니다.)'),
+    tiles.length ? psGrid : el('div', { class: 'empty', style: 'margin-top:8px' }, '현장일보에 등록된 시공·공정 사진이 없습니다 — 현장일보 사진을 제출하면 여기에 자동 편성됩니다.'),
+    el('div', { class: 'row noprint', style: 'margin-top:10px;align-items:center' },
       el('button', { type: 'button', class: 'btn pri sm', id: 'btn-sheet-print', disabled: !tiles.length || null, onclick: () => openSheetModal() }, '사진대지 인쇄 / PDF'),
-      el('span', { class: 'ksub' }, tiles.length ? '최근 사진 ' + Math.min(tiles.length, 6) + '컷 · 캡션 자동(날짜·공정)' : '일보 탭에서 현장 사진을 올리면 여기 자동으로 모입니다.'))));
+      el('span', { class: 'ksub', id: 'photo-sheet-sub' }, tiles.length ? '캡션 자동(날짜·위치·공정) · 일보 사진 ' + Math.min(tiles.length, 6) + '컷' : '일보 탭에서 현장 사진을 올리면 여기 자동으로 모입니다.'))));
 
-  /* ================= D. 서류 묶음 ================= */
+  /* ================= ④ 제출용 서류 4묶음 (테스트본 — 시제품 카드 골격 안에 연결) ================= */
   const docCounts = (() => {
     let files = 0; for (const it of safetyItems) files += Object.values(it.docs || {}).filter(d => d && d.path).length;
     return files;

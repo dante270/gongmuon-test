@@ -1,16 +1,16 @@
-// v=20261231-2 — 시제품(app.html v4.18) 근로계약 이식:
+// v=20261231-3 — 시제품(app.html v4.18) 근로계약 이식:
 //   · 3섹션 표준계약서 등록/수정 폼(① 사업주 자동 ② 근로자 🔍 DB 검색 자동 채움 ③ 근무조건) — openLaborForm
 //   · 계약서보기 팝업(건설일용근로자 표준 근로계약서) + 쌍방 터치 서명·날인 패드(사업주(갑)·근로자(을)) + 서명·날인 완료
 //     + PNG 이미지 저장 / 이미지 공유(navigator.share) / 카톡·문자 복사 / 문자(sms:) / 인쇄·PDF — openLaborDoc
 //   · 새 DB 컬럼(terms·owner_sig_path·sig_at·dist)이 아직 없어도 기존 JSONB 컬럼 안에 접어 넣어 저장한다(data.js).
-import { S } from '../state.js?v=20261231-2';
-import { el, dshort, today, won, num, unc, moneyInput, flash, openModal, closeModal, mfull, mlabel, monthEnd, fg } from '../util.js?v=20261231-2';
-import { isExec, siteById, siteName, workerById, signedContractOf, otherSiteSignedContract, roleLabel } from '../derive.js?v=20261231-2';
-import { minWageFor, WORKER_PAY_TYPES, BUCKET } from '../config.js?v=20261231-2';
-import { getSignedUrl, uploadSigPng, insertLaborContractV2, updateLaborContractV2, createWorker } from '../data.js?v=20261231-2';
-import { render, reloadNow } from '../shell.js?v=20261231-2';
-import { sb } from '../client.js?v=20261231-2';
-import { makePad, sigViewBox, distSection, fmtNow } from './sign_dist.js?v=20261231-2';
+import { S } from '../state.js?v=20261231-3';
+import { el, dshort, today, won, num, unc, moneyInput, flash, openModal, closeModal, mfull, mlabel, monthEnd, fg } from '../util.js?v=20261231-3';
+import { isExec, siteById, siteName, workerById, signedContractOf, otherSiteSignedContract, roleLabel } from '../derive.js?v=20261231-3';
+import { minWageFor, WORKER_PAY_TYPES, BUCKET } from '../config.js?v=20261231-3';
+import { getSignedUrl, uploadSigPng, insertLaborContractV2, updateLaborContractV2, createWorker } from '../data.js?v=20261231-3';
+import { render, reloadNow } from '../shell.js?v=20261231-3';
+import { sb } from '../client.js?v=20261231-3';
+import { makePad, sigViewBox, distSection, fmtNow } from './sign_dist.js?v=20261231-3';
 
 const co = () => S.company || {};
 const fH = n => String(Math.round((n || 0) * 10) / 10);

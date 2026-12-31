@@ -1,16 +1,16 @@
 // 명부·현장 관리 탭 — 현장 등록(Starter 한도 안내)·소장 초대/배정·근로자/장비 명부
-import { S } from '../state.js?v=20261231-2';
-import { sb, errorText } from '../client.js?v=20261231-2';
-import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-2';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261231-2';
-import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261231-2';
-import { createWorker, createEquipment, updateRow, updateFinance, saveSiteBudgets } from '../data.js?v=20261231-2';
-import { venIn } from './subcon.js?v=20261231-2';
-import { live } from '../cost.js?v=20261231-2';
-import { openEquipContractModal, openEquipContractEditor, equipContractsEntry, openNewEquipModal } from './equip_contract.js?v=20261231-2';
-import { openContractModal, laborContractsEntry, contractsSection } from './contracts.js?v=20261231-2';
-import { render, reloadNow } from '../shell.js?v=20261231-2';
-import { secHead, periodBadge, periodBar, siteBarHTML } from './exec_common.js?v=20261231-2';
+import { S } from '../state.js?v=20261231-3';
+import { sb, errorText } from '../client.js?v=20261231-3';
+import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-3';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261231-3';
+import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261231-3';
+import { createWorker, createEquipment, updateRow, updateFinance, saveSiteBudgets } from '../data.js?v=20261231-3';
+import { venIn } from './subcon.js?v=20261231-3';
+import { live } from '../cost.js?v=20261231-3';
+import { openEquipContractModal, openEquipContractEditor, equipContractsEntry, openNewEquipModal } from './equip_contract.js?v=20261231-3';
+import { openContractModal, laborContractsEntry, contractsSection } from './contracts.js?v=20261231-3';
+import { render, reloadNow } from '../shell.js?v=20261231-3';
+import { secHead, periodBadge, periodBar, siteBarHTML } from './exec_common.js?v=20261231-3';
 
 export function viewMasters() {
   if (!isHQ() && !isExec() && S.masters.sub === 'sites') S.masters.sub = 'workers';
@@ -180,7 +180,7 @@ function openSiteCreateModal() {
       el('div', { class: 'row' }, el('label', { class: 'f', style: 'flex:2 1 240px' }, '현장 소재지', f.addr), el('label', { class: 'f' }, '도급금액 (원)', f.amount)),
       el('div', { class: 'row' }, el('label', { class: 'f' }, '착공일', f.start_date), el('label', { class: 'f' }, '준공예정일', f.end_date), el('label', { class: 'f' }, '발주 구분', f.order_kind), el('label', { class: 'f' }, '안전관리비 계상액 (원)', f.safety_budget)),
       el('div', { class: 'f' }, el('div', { style: 'font-size:var(--fs-sm);font-weight:700;color:var(--sub)' }, '공종·비중 (공정률 계산용, 합계 100%)'),
-        el('div', { class: 'sub', style: 'margin:2px 0 6px' }, '내역서 금액 비율로 정하세요. 소장이 주 1회 공종별 진척(%)을 체크하면 비중을 곱해 전체 공정률이 자동 계산됩니다. 등록 후 [공종·비중 설정]으로 고칠 수 있습니다.'), wbEd.node)),
+        el('div', { class: 'sub', style: 'margin:2px 0 6px' }, '내역서 금액 비율로 정하세요(합계 100%). 소장이 주 1회 공종별 진척(%)을 체크하면 비중을 곱해 전체 공정률이 자동 계산됩니다.'), wbEd.node)),
     [el('button', { type: 'button', class: 'btn', id: 'site-create-cancel', onclick: closeModal }, '취소'), addBtn]);
 }
 
@@ -261,6 +261,33 @@ function openPrimeModal(s) {
       } }, '자동 세팅 적용')]);
 }
 
+/* ---------- 현장 삭제 — 2단계 확인 모달 (오클릭 방지) : 현장명을 정확히 입력해야 [영구 삭제] 활성화 ---------- */
+export function openSiteDeleteModal(s) {
+  if (isExec()) return;
+  const want = String(s.name || '').trim();
+  const inp = el('input', { id: 'site-del-name', type: 'text', placeholder: want, autocomplete: 'off', 'aria-label': '삭제할 현장명 입력' });
+  const hint = el('div', { class: 'ksub', id: 'site-del-hint' }, '현장명을 정확히 입력하면 [영구 삭제]가 활성화됩니다.');
+  const delBtn = el('button', { type: 'button', class: 'btn bad solid', id: 'site-del-confirm', disabled: true, onclick: async () => {
+    if (inp.value.trim() !== want) return;
+    delBtn.disabled = true; delBtn.textContent = '삭제 중…';
+    const { data, error } = await sb.from('sites').delete().eq('id', s.id).select('id');
+    if (error) { delBtn.disabled = false; delBtn.textContent = '영구 삭제'; flash('현장을 지우지 못했습니다: ' + errorText(error), 'bad'); return; }
+    if (!data || !data.length) { delBtn.disabled = false; delBtn.textContent = '영구 삭제'; flash('현장을 지울 권한이 없습니다.', 'bad'); return; }
+    closeModal(); flash(s.name + ' 현장을 영구 삭제했습니다.', 'warn'); await reloadNow();
+  } }, '영구 삭제');
+  inp.addEventListener('input', () => {
+    const ok = inp.value.trim().length > 0 && inp.value.trim() === want;
+    delBtn.disabled = !ok;
+    hint.textContent = ok ? '현장명이 일치합니다 — [영구 삭제]를 누르면 되돌릴 수 없습니다.' : '현장명을 정확히 입력하면 [영구 삭제]가 활성화됩니다.';
+  });
+  openModal('현장 삭제 — ' + s.name, el('div', { class: 'col', id: 'site-del-modal', style: 'gap:10px' },
+    el('div', { class: 'note bad' }, '이 현장을 영구 삭제합니다. 이 현장의 작업일보·경비·안전관리비 기록이 함께 영구 삭제되며 되돌릴 수 없습니다.'),
+    el('div', { class: 'ksub' }, '계속하려면 아래에 현장명을 정확히 입력하세요: ', el('b', null, s.name)),
+    el('label', { class: 'f' }, '현장명 입력', inp), hint),
+    [el('button', { type: 'button', class: 'btn', id: 'site-del-cancel', onclick: closeModal }, '취소'), delBtn]);
+  setTimeout(() => inp.focus(), 30);
+}
+
 export function viewSites() {
   const box = col();
   const sites = allSites();
@@ -282,7 +309,7 @@ export function viewSites() {
 
   const right = ro ? el('span', { class: 'chip' }, '조회 전용') : [
     el('button', { type: 'button', class: 'btn pri sm', id: 'btn-prime', onclick: () => openPrimeModal(s) }, '+ 원도급계약서 등록 (자동 세팅)'),
-    el('button', { type: 'button', class: 'btn sm', id: 'btn-budget-site', onclick: () => { S.bill.site = s.id; S.sheet.bill = 'budget'; S.tab = 'bill'; render(); } }, '실행예산 편성·수정'),
+    el('button', { type: 'button', class: 'btn sm', id: 'btn-budget-site', onclick: () => { S.bill.site = s.id; S.bill.prg = null; S.bill.prev = null; S.tab = 'bill'; render(); requestAnimationFrame(() => { const t = document.getElementById('sec-budget'); if (t) { try { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { t.scrollIntoView(); } } }); } }, '실행예산 편성·수정'),
     el('button', { type: 'button', class: 'btn sm', id: 'btn-add-site', onclick: openSiteCreateModal }, '+ 현장 직접 등록')];
 
   const periodPanel = el('div', { class: 'datepanel', id: 'site-period' },
@@ -326,16 +353,9 @@ export function viewSites() {
     periodPanel, policyBox(s), kvgrid,
     el('div', { class: 'ksub', style: 'margin-top:10px;font-weight:800;color:var(--ink)' }, '소장 배정 — 누르면 이 현장 담당으로 배정/해제'),
     el('div', { class: 'row', style: 'margin-top:6px' }, ...(mgrBtns.length ? mgrBtns : [el('span', { class: 'ksub' }, '등록된 현장소장 구성원이 없습니다. 아래 구성원 추가에서 현장소장을 먼저 추가하세요.')])),
+    // v=20261231-3 — 사용자 확정: [공종·비중 설정] 버튼·비율 설명줄 삭제 (실행예산 편성·수정과 다른 기능이라 화면에서 제거) · 현장 삭제는 2단계 확인 모달
     ro ? null : el('div', { class: 'row', style: 'margin-top:10px;gap:6px' },
-      el('button', { type: 'button', class: 'btn sm', id: 'btn-site-wbs', onclick: () => openSiteWbs(s) }, '공종·비중 설정'),
-      el('span', { class: 'ksub', style: 'flex:1 1 240px' }, '공종·비중: ' + wbsOf(s).map(x => x.n + ' ' + x.w + '%').join(' · ') + (Array.isArray(s.wbs) && s.wbs.length ? '' : ' (기본 틀)')),
-      el('button', { type: 'button', class: 'btn sm bad', id: 'btn-site-del', onclick: async () => {
-        if (!window.confirm('[' + s.name + '] 현장을 지울까요? 이 현장의 작업일보·경비·안전관리비 기록도 함께 지워집니다.')) return;
-        const { data, error } = await sb.from('sites').delete().eq('id', s.id).select('id');
-        if (error) { flash('현장을 지우지 못했습니다: ' + errorText(error), 'bad'); return; }
-        if (!data || !data.length) { flash('현장을 지울 권한이 없습니다.', 'bad'); return; }
-        flash(s.name + ' 현장을 지웠습니다.'); await reloadNow();
-      } }, '현장 삭제'))));
+      el('button', { type: 'button', class: 'btn sm bad', id: 'btn-site-del', onclick: () => openSiteDeleteModal(s) }, '현장 삭제'))));
 
   /* 구성원 초대 — 시제품에는 없는 테스트본 기능이지만 계정·권한 관리에 필요해 아래 카드로 유지한다 */
   const mem = {
@@ -400,7 +420,7 @@ export function viewEquipment() {
     usedIds.add(le.equipment_id);
     usedCnt.set(le.equipment_id, (usedCnt.get(le.equipment_id) || 0) + 1);
   }
-  // v=20261231-2 — 계약서 서명 보관용으로 monthly_rate 0 인 rentals 행이 생길 수 있다 → 월대 계약은 monthly_rate>0 인 행만 센다
+  // v=20261231-3 — 계약서 서명 보관용으로 monthly_rate 0 인 rentals 행이 생길 수 있다 → 월대 계약은 monthly_rate>0 인 행만 센다
   const rentRows = (S.data.rentals || []).filter(r => live(r) && r.site_id === listSite && r.equipment_id && Number(r.monthly_rate) > 0);
   const rentIds = new Set(rentRows.map(r => r.equipment_id));
   const activeRentOf = qid => rentRows.filter(r => r.equipment_id === qid && r.start_date <= today() && (!r.end_date || r.end_date >= today())).sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)))[0] || null;

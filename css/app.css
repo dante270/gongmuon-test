@@ -1766,6 +1766,9 @@ button.wmain:hover,
 }
 
 
-/* ===== v=20261231-2 — 우측 상단 Starter · 현장 N/M 배지 대비 강화 (연한 배경+흰 글씨 충돌 방지) ===== */
+/* ===== v=20261231-3 — 우측 상단 Starter · 현장 N/M 배지 대비 강화 (연한 배경+흰 글씨 충돌 방지) ===== */
 header .plan-chip,#hd-plan{background:#1F47E6!important;color:#ffffff!important;border:1px solid #1B3FD1!important;font-weight:800!important;letter-spacing:-.01em}
 @media(max-width:900px){header .plan-chip,#hd-plan{display:inline-flex!important;background:#1F47E6!important;color:#fff!important;padding:4px 10px;font-size:12px}}
+/* v=20261231-3 — 현장 삭제 2단계 확인 모달의 빨간 [영구 삭제] 버튼 */
+.btn.bad.solid{background:var(--bad);color:#fff;border-color:var(--bad)}
+.btn.bad.solid:disabled{background:#F4B5AF;border-color:#F4B5AF;color:#fff;cursor:not-allowed;opacity:.85}

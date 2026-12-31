@@ -1,4 +1,4 @@
-// 기성·외주·추가공사 — 현장소장(manager) 화면 (v=20261231-2)
+// 기성·외주·추가공사 — 현장소장(manager) 화면 (v=20261231-3)
 //   시제품(gongmu-on.co.kr)의 현장소장 화면과 같은 4개 섹션:
 //   ① 실행예산 대비표 (현장 원가) — 조회 전용 (편성·수정은 본사)
 //   ② 기성 청구 검토·상신 — + 기성 청구 접수 · ① 협력업체 청구 접수 → ② 현장소장 검토·본사 상신 → ③ 본사·대표 승인 3단계 카드 + 처리 완료 내역
@@ -7,13 +7,13 @@
 //   · 실제 DB 구조에 맞게 이식: 소장은 RLS 로 직접 못 읽는 표(sub_* · extra_works · site_budgets · site_finance)를
 //     RPC my_bill_board() 로 받는다(S.data.board). 함수가 아직 없으면(board == null) 현장 기록 기준 숫자만 보여 주고 안내를 띄운다.
 //   · 대표(exec)의 「현장소장」 보기 모드에서는 전체 자료(S.data)에서 같은 모양을 만들어 보기 전용으로 보여 준다.
-import { S } from '../state.js?v=20261231-2';
-import { el, stat, td, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-2';
-import { isExec, siteName } from '../derive.js?v=20261231-2';
-import { BUDGET_CATS, BUCKET } from '../config.js?v=20261231-2';
-import { siteCost } from '../cost.js?v=20261231-2';
-import { mgrClaimCreate, mgrClaimSubmit, mgrExtraCreate, uploadExtraFile, getSignedUrl } from '../data.js?v=20261231-2';
-import { reloadNow } from '../shell.js?v=20261231-2';
+import { S } from '../state.js?v=20261231-3';
+import { el, stat, td, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-3';
+import { isExec, siteName } from '../derive.js?v=20261231-3';
+import { BUDGET_CATS, BUCKET } from '../config.js?v=20261231-3';
+import { siteCost } from '../cost.js?v=20261231-3';
+import { mgrClaimCreate, mgrClaimSubmit, mgrExtraCreate, uploadExtraFile, getSignedUrl } from '../data.js?v=20261231-3';
+import { reloadNow } from '../shell.js?v=20261231-3';
 
 const vatOf = n => Math.floor((Number(n) || 0) * 0.1);
 const vat3 = s => { const x = Math.round(Number(s) || 0), v = vatOf(x); return { supply: x, vat: v, total: x + v }; };

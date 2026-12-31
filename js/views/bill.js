@@ -1,36 +1,43 @@
-// 기성·외주·추가공사 탭 중 실행예산 대비표 — 도급 실계약 금액 대비 실제 투입·실행예산·예상 이익 (도급금액·실행예산은 본사·대표만)
-//   v4.6: 원도급 기성청구서·세금계산서 초안은 넣지 않는다 (원도급 기성·수금·청구서 제외).
-import { S } from '../state.js?v=20261231-2';
-import { saveSiteBudgets, saveSiteProgress, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261231-2';
-import { el, col, stat, table, td, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-2';
-import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261231-2';
-import { BUDGET_CATS } from '../config.js?v=20261231-2';
-import { siteCost } from '../cost.js?v=20261231-2';
-import { render, reloadNow, setTab } from '../shell.js?v=20261231-2';
-import { viewBillMgr } from './bill_mgr.js?v=20261231-2';
+// 기성·외주·추가공사 — 본사(hq) : 시제품(app.html v4.18) viewHqBill 구조 그대로 (v=20261231-3)
+//   현장바 + 제목 '기성·외주·추가공사' + jumpchips 3 + KPI 4칸
+//   ① 실행예산 대비표 (공정률 슬라이더·입력 + 5항목 막대 + [실행예산 편성·수정] + [공정률 저장])
+//   ② 외주(협력업체) 도급계약 · 기성 · 지급 (3단계 카드 + 처리 이력 + 업체별 표 + [지급 처리] · [변경계약])
+//   ③ 추가공사 · 설계변경 ([+ 추가공사 · 설계변경 등록])
+//   현장소장(대표의 현장소장 보기 모드 포함)은 viewBillMgr 의 4섹션 화면.
+import { S } from '../state.js?v=20261231-3';
+import { saveSiteProgress } from '../data.js?v=20261231-3';
+import { el, col, num, fg, unc, moneyInput, flash, openModal, closeModal, today } from '../util.js?v=20261231-3';
+import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261231-3';
+import { insertRow } from '../data.js?v=20261231-3';
+import { budgetCalc } from './ceo.js?v=20261231-3';
+import { liveContracts, openSub, openSubPay } from './subcon.js?v=20261231-3';
+import { openNewSubModal } from './subcon.js?v=20261231-3';
+import { render, reloadNow } from '../shell.js?v=20261231-3';
+import { viewBillMgr } from './bill_mgr.js?v=20261231-3';
+import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-3';
+import { finKpis, finRows, subkFlow, subkTable, chgSection, f1, openBudgetModal } from './fin_common.js?v=20261231-3';
+
+const N = v => Number(v) || 0;
 
 export function viewBill() {
-  const ro = isExec();   // 대표 · 보기 전용 — 공정률·실행예산·단가표 입력을 숨기고 금액만 보여 준다
-  // v=20261231-2 — 현장소장 + 대표의 「현장소장」 보기 모드는 시제품과 같은 4개 섹션(기성·외주·추가공사)
+  const ro = isExec();   // 대표 · 보기 전용 — 공정률·실행예산·승인·지급·등록 버튼을 숨긴다
+  // v=20261231-3 — 현장소장 + 대표의 「현장소장」 보기 모드는 시제품과 같은 4개 섹션(기성·외주·추가공사)
   const mgrView = !isHQ() && (!ro || execMode() === 'manager');
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');
-  if (!S.bill.site || !sites.some(s => s.id === S.bill.site)) S.bill.site = sites[0].id;
+  if (!S.bill.site || !sites.some(s => s.id === S.bill.site)) { S.bill.site = sites[0].id; S.bill.prg = null; S.bill.prev = null; }
   const sid = S.bill.site;
   const site = siteById(sid) || {};
   const wrap = col();
 
-  wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 100%; min-width:0' }, el('h1', { text: mgrView ? '기성·외주·추가공사' : '실행예산 대비표' }),
-      el('div', { class: 'sub' }, mgrView
-        ? '현장 원가 · 외주 지급 · 추가공사를 한 화면에서 봅니다. 원도급 기성청구는 현장별 계약 조건·대출 관계에 따라 오프라인으로 진행합니다.'
-        : '도급금액·실행예산·공정률만 확인하면 집행률과 예상원가가 자동으로 나오고, 이번 달 발주처에 낼 기성청구서·세금계산서 초안이 바로 만들어집니다.')),
-    el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
-      el('select', { id: 'bl-site', onchange: e => { S.bill.site = e.target.value; S.bill.draft = false; S.bill.bud = {}; S.bill.prg = null; S.bill.prev = null; render(); } },
-        sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))));
-
   // 현장소장 화면(대표의 「현장소장」 보기 모드 포함) — ① 실행예산 대비표(조회 전용) ② 기성 청구 검토·상신 ③ 외주 계약 현황 ④ 추가공사·설계변경
   if (mgrView) {
+    wrap.append(el('div', { class: 'row' },
+      el('div', { style: 'flex:1 1 100%; min-width:0' }, el('h1', { text: '기성·외주·추가공사' }),
+        el('div', { class: 'sub' }, '현장 원가 · 외주 지급 · 추가공사를 한 화면에서 봅니다. 원도급 기성청구는 현장별 계약 조건·대출 관계에 따라 오프라인으로 진행합니다.')),
+      el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
+        el('select', { id: 'bl-site', onchange: e => { S.bill.site = e.target.value; S.bill.draft = false; S.bill.bud = {}; S.bill.prg = null; S.bill.prev = null; render(); } },
+          sites.map(s => el('option', { value: s.id, selected: s.id === sid }, s.name))))));
     if (site.name) wrap.append(el('div', { class: 'ksub', style: 'margin-top:-8px' }, '이번 현장: ', el('b', { style: 'color:var(--ink)' }, site.name)));
     wrap.append(el('div', { class: 'note ok', id: 'bill-mgr-mode' }, ro
       ? '대표 · 보기 전용 — 현장소장 화면을 그대로 봅니다. 기성 청구 접수·검토 상신·추가공사 등록은 현장소장이 하고, 승인·지급 확정은 본사·대표가 합니다.'
@@ -39,42 +46,39 @@ export function viewBill() {
     return wrap;
   }
 
-  const contract = Number(site.amount) || 0;
-  const c = siteCost(sid, '');
-  const actualBy = { labor: c.lab, mat: c.mat, equip: c.eq, exp: c.ex, sub: c.out + c.venLab };
-  const budgets = new Map(S.data.budgets.filter(b => b.site_id === sid).map(b => [b.cat, b]));
-  const progress = S.bill.prg != null ? Number(S.bill.prg) : (site.progress != null && site.progress !== '' ? Number(site.progress) : 0);
-  const prevP = S.bill.prev != null ? Number(S.bill.prev) : (site.prev_progress != null && site.prev_progress !== '' ? Number(site.prev_progress) : 0);
-  S.bill.bud = S.bill.bud || {};   // 입력 중 값을 상태에 둔다 (Realtime 새로고침으로 다시 그려도 안 날아가게)
-  const pr = progress / 100;
-  const rows = BUDGET_CATS.map(([cat, name]) => {
-    const budget = S.bill.bud[cat] != null ? Number(S.bill.bud[cat]) : (budgets.has(cat) ? Number(budgets.get(cat).budget) || 0 : 0);
-    const act = actualBy[cat] || 0;
-    const forecast = pr > 0 ? act / pr : act;
-    const diff = forecast - budget;
-    return { cat, name, budget, act, forecast, diff, ar: budget > 0 ? act / budget * 100 : 0, dr: budget > 0 ? diff / budget * 100 : 0 };
-  });
-  const sum = rows.reduce((a, r) => ({ budget: a.budget + r.budget, act: a.act + r.act, forecast: a.forecast + r.forecast }), { budget: 0, act: 0, forecast: 0 });
-  sum.diff = sum.forecast - sum.budget; sum.ar = sum.budget ? sum.act / sum.budget * 100 : 0; sum.dr = sum.budget ? sum.diff / sum.budget * 100 : 0;
-  const profit = contract - sum.forecast, margin = contract ? profit / contract * 100 : 0;
-  const prevAmt = contract * prevP / 100, curRate = progress - prevP, curAmt = contract * curRate / 100, vat = Math.round(curAmt * 0.1), claim = curAmt + vat, cum = contract * progress / 100;
+  /* ===================== 본사(대표의 「본사」 보기 모드 포함) — 시제품 viewHqBill ===================== */
+  let progress = S.bill.prg != null && S.bill.prg !== '' ? Number(S.bill.prg) : N(site.progress);
+  let prevP = S.bill.prev != null && S.bill.prev !== '' ? Number(S.bill.prev) : N(site.prev_progress);
+  const f = budgetCalc(sid, { progress, prevProgress: prevP });
+  const cs = liveContracts().filter(c => c.k.site_id === sid);
 
-  wrap.append(el('div', { class: 'sitebar' },
-    el('span', { class: 'chip or' }, site.name), el('span', { class: 'chip' }, '도급 ' + (contract ? num(Math.round(contract / 1e4)) + '만 원' : '미입력')),
-    site.start_date ? el('span', { class: 'chip' }, dshort(site.start_date) + ' ~ ' + dshort(site.end_date)) : null,
-    el('span', { class: 'chip' }, '공정률 ' + fg(progress) + '%')));
+  const head = el('div', null,
+    el('h1', null, '기성·외주·추가공사'),
+    el('div', { class: 'sub' }, '현장 원가 · 외주 지급 · 추가공사를 한 화면에서 봅니다. 원도급 기성청구는 현장별 계약 조건·대출 관계에 따라 오프라인으로 진행합니다. 상단 탭의 하위 메뉴(모바일은 바로가기 칩)로 섹션을 바로 이동합니다.'),
+    el('div', { class: 'ksub', style: 'margin-top:2px' }, '이번 현장: ', el('b', { style: 'color:var(--ink)' }, site.name || '')));
 
-  wrap.append(el('div', { class: 'stats k4', id: 'fin-kpis' },
-    stat('도급금액 (부가세 별도)', won(contract)),
-    stat('실행예산', won(sum.budget)),
-    stat('집행 누계 (실행예산 대비)', won(sum.act) + ' · ' + fg(sum.ar) + '%'),
-    stat('예상 이익', won(profit) + ' · ' + fg(margin) + '%')));
+  const bar = siteBarHTML(sites, sid, id => { S.bill.site = id; S.bill.prg = null; S.bill.prev = null; render(); });
+  const chips = jumpChips([['sec-budget', '실행예산 대비표', 1], ['sec-subk', '외주 · 도급 · 지급', 2], ['sec-chg', '추가공사 · 설계변경', 3]]);
+  const stats = el('div', { class: 'stats k4', id: 'fin-kpis' }, finKpis(f));
 
-  /* ---------- 이번 달 누계 공정률 ---------- */
-  const prgInp = el('input', { id: 'prgNum', type: 'number', min: '0', max: '100', step: '0.1', value: String(progress), 'aria-label': '이번 달 누계 공정률', style: 'max-width:120px', disabled: ro || null, oninput: e => { S.bill.prg = e.target.value; } });
-  const prevInp = el('input', { id: 'prgPrev', type: 'number', min: '0', max: '100', step: '0.1', value: String(prevP), 'aria-label': '전월 누계 공정률', style: 'max-width:120px', disabled: ro || null, oninput: e => { S.bill.prev = e.target.value; } });
-  const prgSave = ro ? el('span', { class: 'ksub' }, '공정률 저장은 본사가 합니다.') : el('button', { type: 'button', class: 'btn pri', id: 'btn-save-progress', onclick: async ev => {
-    const p = Math.max(0, Math.min(100, Number(prgInp.value) || 0)), pv = Math.max(0, Math.min(100, Number(prevInp.value) || 0));
+  /* ---------- ① 실행예산 대비표 (현장 원가) ---------- */
+  const noteEl = el('div', { class: 'sub', id: 'prg-note' });
+  const rowsBox = el('div', { id: 'fin-rows', style: 'margin-top:6px' });
+  const paintNote = ff => noteEl.replaceChildren(
+    '금회 기성률 ', el('b', null, f1(ff.curRate * 100) + '%p'), ' = 이번 달 누계 ' + fg(progress) + '% − 전월 누계 ' + fg(prevP) + '% · 도급금액 × ' + f1(ff.curRate * 100) + '% = ', el('b', null, num(ff.curAmt) + '원'));
+  const repaint = () => {
+    const ff = budgetCalc(sid, { progress, prevProgress: prevP });
+    paintNote(ff); rowsBox.replaceChildren(...finRows(ff)); stats.replaceChildren(...finKpis(ff));
+  };
+  const rangeInp = el('input', { type: 'range', id: 'prg', min: String(prevP), max: '100', step: '0.1', value: String(progress), 'aria-label': '이번 달 누계 공정률', disabled: ro || null });
+  const numInp = el('input', { type: 'number', id: 'prgNum', min: String(prevP), max: '100', step: '0.1', value: String(progress), 'aria-label': '이번 달 누계 공정률 퍼센트', disabled: ro || null });
+  const prevInp = el('input', { type: 'number', id: 'prgPrev', min: '0', max: '100', step: '0.1', value: String(prevP), 'aria-label': '전월 누계 공정률 퍼센트', disabled: ro || null, style: 'width:72px;min-height:32px;padding:2px 6px;text-align:right' });
+  const clampP = v => Math.max(prevP, Math.min(100, Math.round((Number(v) || 0) * 10) / 10));
+  rangeInp.addEventListener('input', () => { S.bill.prg = clampP(rangeInp.value); numInp.value = String(S.bill.prg); progress = S.bill.prg; repaint(); });
+  numInp.addEventListener('input', () => { const v = clampP(numInp.value); S.bill.prg = v; rangeInp.value = String(v); progress = v; repaint(); });
+  prevInp.addEventListener('input', () => { const v = Math.max(0, Math.min(100, Number(prevInp.value) || 0)); S.bill.prev = v; prevP = v; rangeInp.min = String(v); numInp.min = String(v); if (progress < v) { progress = v; S.bill.prg = v; rangeInp.value = String(v); numInp.value = String(v); } repaint(); });
+  const savePrgBtn = el('button', { type: 'button', class: 'btn pri sm', id: 'btn-save-progress', onclick: async ev => {
+    const p = clampP(progress), pv = Math.max(0, Math.min(100, Number(prevP) || 0));
     if (pv > p) { flash('전월 누계 공정률이 이번 달 누계보다 클 수 없습니다.', 'warn'); return; }
     ev.target.disabled = true;
     const res = await saveSiteProgress(sid, p, pv);
@@ -84,75 +88,67 @@ export function viewBill() {
     flash('공정률을 저장했습니다 — 이번 달 누계 ' + fg(p) + '% (전월 ' + fg(pv) + '%).');
     await reloadNow();
   } }, '공정률 저장');
-  wrap.append(el('section', { class: 'card', id: 'bl-progress' },
-    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '이번 달 누계 공정률'), el('span', { class: 'chip or' }, '전월 누계 ' + fg(prevP) + '%')),
-    el('div', { class: 'row', style: 'align-items:end;margin-top:6px' },
-      el('label', { class: 'f', style: 'flex:0 1 180px' }, '이번 달 누계 (%)', prgInp),
-      el('label', { class: 'f', style: 'flex:0 1 180px' }, '전월 누계 (%)', prevInp), prgSave),
-    el('div', { class: 'sub', id: 'prg-note', style: 'margin-top:8px' }, '금회 기성률 ' + fg(curRate) + '%p = 이번 달 누계 ' + fg(progress) + '% − 전월 누계 ' + fg(prevP) + '% · 도급금액 × ' + fg(curRate) + '% = ' + won(curAmt))));
 
-  /* ---------- 실행예산 대비표 ---------- */
-  const budInputs = {};
-  const bRows = rows.map(r => {
-    const inp = ro ? won(r.budget) : moneyInput({ value: num(r.budget), 'data-input': 'budget', 'data-cat': r.cat, 'aria-label': r.name + ' 실행예산', style: 'max-width:130px;text-align:right', id: 'bud-' + r.cat, oninput: e => { S.bill.bud[r.cat] = unc(e.target.value); } });
-    if (!ro) budInputs[r.cat] = inp;
-    const cls = r.diff > 0 ? 'bad' : 'ok';
-    const diffTxt = r.diff > 0 ? '▲ +' + won(r.diff) + ' (+' + fg(r.dr) + '%)' : (Math.abs(r.diff) < 1 ? '예산대로' : '▼ ' + won(r.diff) + ' (' + fg(r.dr) + '%)');
-    return el('tr', { 'data-cat': r.cat },
-      td(el('b', null, r.name)), td(inp, 'n'),
-      td(el('div', { class: 'bar' }, el('i', { class: cls, style: 'width:' + Math.min(100, Math.max(0, r.ar)).toFixed(1) + '%' })), 'n'),
-      td(won(r.act), 'n'), td(fg(r.ar) + '%', 'n'), td(r.act ? won(r.forecast) : '—', 'n'), td(el('span', { class: 'chip ' + cls }, r.budget ? diffTxt : '예산 미입력'), 'n'));
-  });
-  bRows.push(el('tr', { style: 'background:var(--tint);font-weight:800' },
-    td('합계'), td(won(sum.budget), 'n'), td(fg(sum.ar) + '%', 'n'), td(won(sum.act), 'n'), td('', 'n'), td(won(sum.forecast), 'n'),
-    td(el('span', { class: 'chip ' + (sum.diff > 0 ? 'bad' : 'ok') }, sum.diff > 0 ? '▲ +' + won(sum.diff) : '▼ ' + won(sum.diff)), 'n')));
-  const budSave = ro ? el('span', { class: 'ksub' }, '실행예산 저장은 본사가 합니다.') : el('button', { type: 'button', class: 'btn pri sm', id: 'btn-save-budget', onclick: async ev => {
-    ev.target.disabled = true;
-    const payload = BUDGET_CATS.map(([cat, name]) => ({ cat, name, budget: Math.max(0, S.bill.bud[cat] != null ? Number(S.bill.bud[cat]) : unc(budInputs[cat].value)) }));
-    const res = await saveSiteBudgets(sid, S.company.id, payload);
-    ev.target.disabled = false;
-    if (!res.ok) { flash(res.message, 'bad'); return; }
-    S.bill.bud = {};
-    flash('실행예산을 저장했습니다 — 합계 ' + won(payload.reduce((s, x) => s + x.budget, 0)) + '.');
-    await reloadNow();
-  } }, '실행예산 저장');
-  wrap.append(el('section', { class: 'card', id: 'bl-budget' },
-    el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '실행예산 대비표'), el('span', { class: 'ksub' }, '집행 = 지금까지 쓴 돈 · 예상 최종 = 집행 누계 ÷ 공정률')),
-    el('div', { class: 'scroll', style: 'margin-top:6px' }, el('table', null,
-      el('thead', null, el('tr', null, ['구분', '실행예산 (원)', '집행률', '집행 누계', '집행률 %', '예상 최종원가', '예산 대비'].map((h, i) => el('th', { class: i >= 1 ? 'n' : null }, h)))),
-      el('tbody', null, bRows))),
-    el('div', { class: 'row', style: 'margin-top:10px;align-items:center' }, budSave,
-      el('span', { class: 'ksub', style: 'flex:1 1 260px' }, '집행 = 노무비(직영+사무소) · 자재비(영수증 반영 포함) · 장비비 · 경비(현장 경비+안전관리비) · 외주비(확정 기성 + 업체 출역). 부가세 별도.')),
-    sum.diff > 0
-      ? el('div', { class: 'note bad', id: 'bl-over-note', style: 'margin-top:10px' }, '이 속도면 준공 때 실행예산을 ', el('b', null, won(sum.diff) + '원'), ' 넘습니다 — 단가를 다시 보세요.')
-      : el('div', { class: 'note ok', id: 'bl-over-note', style: 'margin-top:10px' }, '예상 최종원가가 실행예산 이내입니다 (' + won(sum.diff) + '원).')));
-  wrap.append(el('div', { class: 'row', style: 'gap:8px' },
-    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; render(); } }, ro ? '외주 도급 내역' : '외주 도급 · 지급 처리'),
-    el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'cost'; render(); } }, ro ? '현장 원가 상세' : '현장 원가 상세 · 추가공사'),
-    el('span', { class: 'ksub' }, '하위 시트로 이동합니다. 원도급 기성·수금·청구서는 다루지 않습니다.')));
+  paintNote(f); rowsBox.append(...finRows(f));
 
-  /* ---------- 실행예산 단가표 (영수증 단가 초과 경고 기준) ---------- */
-  const bItems = S.data.budgetItems.filter(b => b.site_id === sid);
-  const itName = el('input', { id: 'bi-name', placeholder: '예: 철근 D13', value: S.bill.item.name || '', oninput: e => { S.bill.item.name = e.target.value; } });
-  const itSpec = el('input', { id: 'bi-spec', placeholder: 'SD400', value: S.bill.item.spec || '', oninput: e => { S.bill.item.spec = e.target.value; } });
-  const itUnit = el('input', { id: 'bi-unit', placeholder: '톤', value: S.bill.item.unit || '', oninput: e => { S.bill.item.unit = e.target.value; } });
-  const itPrice = moneyInput({ id: 'bi-price', placeholder: '920,000', value: S.bill.item.price ? num(S.bill.item.price) : '', oninput: e => { S.bill.item.price = unc(e.target.value); } });
-  const addItem = el('button', { type: 'button', class: 'btn dark', id: 'bi-add', onclick: async ev => {
-    if (!itName.value.trim()) { flash('품목명을 적어 주세요.', 'warn'); return; }
-    ev.target.disabled = true;
-    const res = await insertBudgetItem({ company_id: S.company.id, site_id: sid, cat: 'mat', name: itName.value.trim(), spec: itSpec.value.trim() || null, unit: itUnit.value.trim() || null, unit_price: Math.max(0, unc(itPrice.value)) });
-    ev.target.disabled = false;
-    if (!res.ok) { flash(res.message, 'bad'); return; }
-    flash('실행예산 단가표에 넣었습니다 — 영수증 단가가 이보다 비싸면 경고합니다.');
-    S.bill.item = {}; await reloadNow();
-  } }, '단가표에 추가');
-  wrap.append(el('section', { class: 'card', id: 'bl-items' },
-    el('h2', null, '실행예산 단가표 (' + bItems.length + '품목)'),
-    el('div', { class: 'sub' }, '영수증·거래명세서 품목의 단가를 이 표와 대조해 실행예산 단가 초과를 경고합니다 (영수증 탭).'),
-    bItems.length ? table(['품목', '규격', '단위', '실행예산 단가 (원)', ''], bItems.map(b => el('tr', null, td(b.name), td(b.spec || '—'), td(b.unit || '—'), td(num(b.unit_price), 'n'),
-      td(ro ? '' : el('button', { type: 'button', class: 'btn sm bad', onclick: async ev => { ev.target.disabled = true; const r = await deleteBudgetItem(b); if (!r.ok) flash(r.message, 'bad'); await reloadNow(); } }, '삭제')))), null, [3]) : el('div', { class: 'empty' }, '등록된 단가표 품목이 없습니다.'),
-    ro ? el('div', { class: 'ksub', style: 'margin-top:8px' }, '실행예산 단가표 등록·삭제는 본사가 합니다.')
-      : el('div', { class: 'row', style: 'margin-top:8px' }, el('label', { class: 'f' }, '품목', itName), el('label', { class: 'f' }, '규격', itSpec), el('label', { class: 'f' }, '단위', itUnit), el('label', { class: 'f' }, '단가 (원)', itPrice), addItem)));
+  const budget = el('section', { class: 'card', id: 'sec-budget' },
+    secHead(1, '실행예산 대비표 (현장 원가)', '집행 = 지금까지 쓴 돈 · 예상 최종 = 집행 누계 ÷ 공정률',
+      ro ? el('span', { class: 'chip' }, '조회 전용') : el('button', { type: 'button', class: 'btn sm', id: 'btn-budget', onclick: () => openBudgetModal(sid, site) }, '실행예산 편성·수정')),
+    el('div', { class: 'prgbox' },
+      el('div', { class: 'sectionhead' }, el('h3', { class: 'prgttl' }, '이번 달 누계 공정률'),
+        el('span', { class: 'row', style: 'gap:4px;align-items:center;flex-wrap:nowrap' }, el('span', { class: 'chip or' }, '전월 누계'), prevInp, el('span', { class: 'ksub' }, '%'))),
+      el('div', { class: 'slider-row' }, rangeInp, el('div', { class: 'prg-num' }, numInp, el('span', null, '%'))),
+      noteEl,
+      ro ? null : el('div', { class: 'row', style: 'margin-top:8px;align-items:center' }, savePrgBtn,
+        el('span', { class: 'ksub' }, '슬라이더·숫자를 고친 뒤 [공정률 저장]을 누르면 이번 달 누계·전월 누계가 저장되고 집행률·예상 원가가 다시 계산됩니다.'))),
+    rowsBox);
 
+  /* ---------- ② 외주(협력업체) 도급계약 · 기성 · 지급 ---------- */
+  const subkHeadRight = ro ? el('span', { class: 'chip' }, '조회 전용') : el('span', { class: 'row', style: 'gap:6px' },
+    el('button', { type: 'button', class: 'btn pri sm', id: 'btn-claim-create', onclick: () => openClaimCreate(sid, cs) }, '+ 기성 청구 접수'),
+    el('button', { type: 'button', class: 'btn sm', id: 'btn-reg-sub', onclick: () => openNewSubModal() }, '+ 외주 도급계약 등록'));
+  const subk = el('section', { class: 'card', id: 'sec-subk' },
+    secHead(2, '외주(협력업체) 도급계약 · 기성 · 지급', '① 협력업체 청구 접수(현장소장·본사) → ② 현장소장 검토·본사 상신 → ③ 본사·대표 승인(지급 확정)', subkHeadRight),
+    ro ? null : el('div', { class: 'ksub', style: 'margin-bottom:4px' }, '협력사 청구(구두·서류)는 현장소장·본사가 [+ 기성 청구 접수]로 등록(① 접수) → 반드시 현장소장 검토·본사 상신(②)을 거쳐야 본사·대표 승인(③)으로 넘어갑니다. 접수 상태에서는 승인할 수 없습니다.'),
+    el('div', { class: 'mlbl', style: 'margin:2px 0 2px' }, '진행 중인 기성 청구 (3단계)'),
+    ...subkFlow(cs, { mode: ro ? 'exec' : 'hq' }),
+    el('div', { class: 'mlbl', style: 'margin:14px 0 4px' }, '협력업체별 계약·기성·지급 현황'),
+    ...subkTable(cs, ro ? { mode: 'exec' } : { mode: 'hq', onPay: c => openSubPay(c), onChange: c => openSub(c.id) }));
+
+  /* ---------- ③ 추가공사 · 설계변경 ---------- */
+  const chg = chgSection(sid, { mode: ro ? 'exec' : 'hq', num: 3 });
+
+  wrap.append(head, bar, chips, stats, budget, subk, chg);
   return wrap;
+}
+
+/* ===================== [+ 기성 청구 접수] (본사) ===================== */
+
+function openClaimCreate(sid, cs) {
+  if (isExec()) return;
+  if (!cs.length) { flash('이 현장에 등록된 외주 도급계약이 없습니다 — [+ 외주 도급계약 등록]으로 먼저 계약을 등록하세요.', 'warn'); return; }
+  const sel = el('select', { id: 'cc-contract' }, cs.map(c => el('option', { value: c.id }, c.v.name + ' · ' + (c.k.trade || '') + ' · 계약 ' + num(c.amt) + '원')));
+  const dateInp = el('input', { id: 'cc-date', type: 'date', value: today() });
+  const reqInp = moneyInput({ id: 'cc-req', placeholder: '업체 청구액 (공급가액)' });
+  const msg = el('div', { class: 'ksub', id: 'cc-msg' });
+  const okBtn = el('button', { type: 'button', class: 'btn pri', id: 'cc-submit', onclick: async () => {
+    const req = unc(reqInp.value);
+    if (!req) { flash('청구액을 적어 주세요.', 'warn'); reqInp.focus(); return; }
+    okBtn.disabled = true; okBtn.textContent = '접수 중…';
+    const contract = cs.find(c => c.id === sel.value);
+    const nextNo = contract ? contract.claims.reduce((m, x) => Math.max(m, Number(x.no) || 0), 0) + 1 : 1;
+    const r = await insertRow('sub_claims', { contract_id: sel.value, no: nextNo, claimed_on: dateInp.value || today(), req_amount: req, status: '청구' });
+    okBtn.disabled = false; okBtn.textContent = '기성 청구 접수';
+    if (!r.ok) { msg.textContent = r.message; flash(r.message, 'bad'); return; }
+    closeModal();
+    flash('기성 청구를 접수했습니다 (① 협력업체 청구 접수). 현장소장 검토·본사 상신(②) 후 [승인]으로 지급 확정합니다.');
+    await reloadNow();
+  } }, '기성 청구 접수');
+  openModal('+ 기성 청구 접수 — ① 협력업체 청구 접수', el('div', { class: 'col', style: 'gap:8px', id: 'cc-modal' },
+    el('div', { class: 'sub' }, '협력업체가 구두·서류(카톡·PDF)로 청구한 기성을 최초로 등록합니다. 접수 상태에서는 승인할 수 없고, 현장소장 검토·본사 상신(②)을 거쳐야 본사 승인(③ 지급 확정)으로 넘어갑니다.'),
+    el('div', { class: 'ksub' }, siteName(sid) + ' · 접수 → 소장 검토·상신 → 본사 승인'),
+    el('label', { class: 'f' }, '외주 계약 (업체 · 공종)', sel),
+    el('div', { class: 'row' }, el('label', { class: 'f' }, '청구일', dateInp), el('label', { class: 'f' }, '업체 청구액 (공급가액, 원)', reqInp)), msg),
+    [el('button', { type: 'button', class: 'btn', id: 'cc-cancel', onclick: closeModal }, '취소'), okBtn]);
+  setTimeout(() => reqInp.focus(), 30);
 }

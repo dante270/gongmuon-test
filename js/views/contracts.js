@@ -1,13 +1,13 @@
 // 일용근로자 근로계약서 — 근로기준법 §17(근로조건 명시·서면 교부)·§48(임금명세서)·§55(주휴일)·§56(연장·야간·휴일 가산)·§60(연차유급휴가)
 // 2026-12-22 법적 보완: 주휴·연차 명시 / 일당 임금 구성·계산방법 분리(통상시급·기본급·주휴수당·최저임금 자동판정) /
 //                     서명 후 사본 인쇄·PDF 저장 + 교부 일시 기록 / 4대보험·세금 공제 안내 / 사업주·근로자 필수 기재란
-import { S } from '../state.js?v=20261231-2';
-import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today, deliveryButtons } from '../util.js?v=20261231-2';
-import { mySites, siteById, siteName, logWorkersOf, roleLabel, isHQ, isExec, isLegacyExemptContract, signedContractOf, exemptionOf, isLegacyExempt, otherSiteSignedContract, siteLaborRoster, who } from '../derive.js?v=20261231-2';
-import { ratesFor, minWageFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET, WORKER_PAY_TYPES } from '../config.js?v=20261231-2';
-import { getSignedUrl, saveLaborContract, setContractDelivery, markLegacyExempt, clearLegacyExempt, createWorker } from '../data.js?v=20261231-2';
-import { render, reloadNow } from '../shell.js?v=20261231-2';
-import { openLaborDoc, openLaborForm } from './labor_docs.js?v=20261231-2';
+import { S } from '../state.js?v=20261231-3';
+import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today, deliveryButtons } from '../util.js?v=20261231-3';
+import { mySites, siteById, siteName, logWorkersOf, roleLabel, isHQ, isExec, isLegacyExemptContract, signedContractOf, exemptionOf, isLegacyExempt, otherSiteSignedContract, siteLaborRoster, who } from '../derive.js?v=20261231-3';
+import { ratesFor, minWageFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET, WORKER_PAY_TYPES } from '../config.js?v=20261231-3';
+import { getSignedUrl, saveLaborContract, setContractDelivery, markLegacyExempt, clearLegacyExempt, createWorker } from '../data.js?v=20261231-3';
+import { render, reloadNow } from '../shell.js?v=20261231-3';
+import { openLaborDoc, openLaborForm } from './labor_docs.js?v=20261231-3';
 
 // 현장 주소(취업의 장소 — 근로기준법 §17 필수 명시). DB·구버전 자료에서 addr/address 둘 다 대응.
 const siteAddrOf = s => String((s && (s.addr || s.address)) || '').trim();
@@ -143,7 +143,7 @@ const txtBlock = lines => el('div', { class: 'tdtext' }, lines.map(t => el('div'
 
 /* ===================== 서명 전: 작성 모달 ===================== */
 
-// v=20261231-2 — 시제품 v4.18 이식: 3섹션 표준계약서 등록/수정 폼(openLaborForm) · 계약서보기 팝업(openLaborDoc)
+// v=20261231-3 — 시제품 v4.18 이식: 3섹션 표준계약서 등록/수정 폼(openLaborForm) · 계약서보기 팝업(openLaborDoc)
 export function openContractModal(worker, month, siteId, existing, opts = {}) {
   if (isExec()) return;
   if (existing) return openLaborDoc(existing);
@@ -607,7 +607,7 @@ export function openNewWorkerModal(siteId, month, opts = {}) {
    · 이 현장에 배정·출역·계약 이력이 있는 인원만 표시한다(회사 전체 명부 보기·중간 명부 없음).
    · 회사 전체 DB의 나머지 인원은 상단 [🔍 근로자 불러오기] 팝업에서 찾아 불러온다. */
 
-export function contractsSection() {
+export function contractsSection(secNo = 1) {
   const sites = mySites();
   if (!sites.length) return null;
   if (!S.labor.cs || !sites.some(s => s.id === S.labor.cs)) S.labor.cs = (S.labor.site && sites.some(s => s.id === S.labor.site)) ? S.labor.site : sites[0].id;
@@ -655,7 +655,7 @@ export function contractsSection() {
 
   return el('section', { class: 'card regsec', id: 'reg-labor' },
     el('div', { class: 'sechead' },
-      el('span', { class: 'secbar', 'aria-hidden': 'true' }), el('span', { class: 'secnum' }, '1'),
+      el('span', { class: 'secbar', 'aria-hidden': 'true' }), el('span', { class: 'secnum' }, String(secNo)),
       el('div', { class: 'sectitle' }, el('h2', { class: 'sech2' }, '노무 등록 · 근로계약'),
         el('span', { class: 'secsub' }, '노무자를 등록하면 출역 명부에 바로 올라가고 월별 근로계약서(§17)·임금명세서(§48)로 이어집니다')),
       el('div', { class: 'secright' },
