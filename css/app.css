@@ -1772,3 +1772,29 @@ header .plan-chip,#hd-plan{background:#1F47E6!important;color:#ffffff!important;
 /* v=20261231-3 — 현장 삭제 2단계 확인 모달의 빨간 [영구 삭제] 버튼 */
 .btn.bad.solid{background:var(--bad);color:#fff;border-color:var(--bad)}
 .btn.bad.solid:disabled{background:#F4B5AF;border-color:#F4B5AF;color:#fff;cursor:not-allowed;opacity:.85}
+
+/* ===== v=20261231-5 — 모바일(≤760px) B안: 헤더 요금제 칩 숨김 · 상단 탭 36px 알약 칩 · 확인·마감 3줄 설명 숨김 · KPI 현장명 1줄 말줄임 =====
+   전부 @media(max-width:760px) 안에만 둔다 — PC(≥901px)과 태블릿(761~900px) 규칙은 건드리지 않는다.
+   파일 맨 끝에 둬야 위쪽의 ≤900px·≤768px 규칙(특히 1771줄 plan-chip !important)을 순서로 이긴다. */
+@media(max-width:760px){
+  /* 1) 헤더: 요금제 칩(Starter · 현장 N/M) 숨김 — 1771줄 @media(max-width:900px){display:inline-flex!important}보다 뒤·같은 선택자 → 이긴다 */
+  header .plan-chip,#hd-plan{display:none!important}
+
+  /* 2) 상단 탭: 36px 높이의 정렬된 알약 칩.
+     원인: 탭 라벨 span.tl 이 타임라인 컴포넌트의 .tl{padding:30px 4px 2px;display:flex;flex-direction:column;gap:8px} 를 그대로 물려받아
+     라벨 높이가 52.8px 로 부풀고 버튼이 53.8px 원형으로 커졌다 → 라벨 쪽 padding/gap/height 를 0으로 되돌린다. */
+  nav.tabs{padding:8px 12px 10px;gap:6px;flex-wrap:wrap;overflow:visible}
+  nav.tabs .tabitem{flex:0 0 auto}
+  nav.tabs button.tabbtn,nav.tabs .tabbtn{display:inline-flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:center;width:auto;height:36px;min-height:36px;padding:0 12px;gap:4px;box-sizing:border-box;font-size:13px;font-weight:700;line-height:1;letter-spacing:-.02em;white-space:nowrap;border:1px solid var(--line2);border-radius:999px;background:#F6F7F9;color:var(--sub)}
+  nav.tabs .tabbtn .tl,nav.tabs .tabbtn .ts{display:inline-block;height:auto;margin:0;padding:0;gap:0;line-height:1;flex-direction:row}
+  nav.tabs .tabbtn .ts{display:none}
+  nav.tabs .tabbtn svg{display:none}
+  nav.tabs .tabbtn[aria-selected="true"]{background-color:var(--or);background-image:none;border-color:var(--or);color:#fff;font-weight:800}
+  nav.tabs .badge{position:static;margin:0 0 0 2px;min-width:18px;line-height:16px;padding:0 5px;font-size:10.5px}
+
+  /* 3) 확인·마감 화면의 머리말 3줄 설명(.sub)만 숨김 — 현재 탭이 check 일 때만 적용(다른 탭·카드 내부 .sub 는 그대로) */
+  #app-root:has(#tabs .tabbtn[data-tab="check"][aria-selected="true"]) #view h1 + .sub{display:none}
+
+  /* 4) KPI 2×2 카드의 현장명 부제는 1줄 말줄임 */
+  .stats .stat em{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
