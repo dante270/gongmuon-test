@@ -1,6 +1,6 @@
-// v=20261231-3 — 시제품(app.html v4.18) 전자 서명·날인 패드 · 배포(카톡·문자·공유·PNG) 공통 모듈
+// v=20261231-4 — 시제품(app.html v4.18) 전자 서명·날인 패드 · 배포(카톡·문자·공유·PNG) 공통 모듈
 //   근로계약서(사업주(갑)·근로자(을)) · 건설기계 임대차계약서(임차인(갑)·임대인(을))에서 함께 쓴다.
-import { el, flash } from '../util.js?v=20261231-3';
+import { el, flash } from '../util.js?v=20261231-4';
 
 export const fmtNow = () => {
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -108,7 +108,10 @@ export function copyFallbackBox(container, txt) {
   try { ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length); } catch (e) { /* */ }
 }
 
-export function distSection({ idPrefix, getText, getPhone, getTitle, getFileName, docId, onRecord, onToast }) {
+export function distSection({ idPrefix, getText, getPhone, getTitle, getFileName, docId, onRecord, onToast, headingSub, noteText }) {
+  // 시제품 배포 안내 문구 — 근로계약서/장비임대차계약서가 서로 다른 문구를 쓴다 (기본: 근로계약서)
+  const hSub = headingSub || '배포 문구에는 회사명·현장명·성명·직종·계약기간·소정근로시간·일당·서명 상태만 담습니다. 생년월일·주민번호·상세주소·계좌번호는 넣지 않습니다.';
+  const pNote = noteText || '※ 원본 이미지에는 생년월일·주소가 포함됩니다. 수신자 확인 후 전달하세요.';
   const toast = (m, k) => { if (onToast) onToast(m, k); else flash(m, k); };
   const sec = el('div', { class: 'distsec noprint', id: idPrefix + 'Sec' });
   const status = el('div', { class: 'diststat', id: idPrefix + 'Status' }, el('span', { class: 'ksub', id: idPrefix + 'Hist' }, '아직 배포한 기록이 없습니다 — 버튼을 누르면 일시와 방식이 여기에 남습니다.'));
@@ -148,7 +151,7 @@ export function distSection({ idPrefix, getText, getPhone, getTitle, getFileName
     btnImgSave.disabled = false;
   } }, '계약서 이미지 저장(PNG)');
   sec.append(
-    el('div', { class: 'distsec-h' }, el('b', null, '배포 (카카오톡 · 문자 · 공유)'), el('span', null, '배포 문구에는 회사명·현장명·성명·직종·계약기간·소정근로시간·일당·서명 상태만 담습니다. 생년월일·주민번호·상세주소·계좌번호는 넣지 않습니다.')),
+    el('div', { class: 'distsec-h' }, el('b', null, '배포 (카카오톡 · 문자 · 공유)'), el('span', null, hSub)),
     el('div', { class: 'distbtns', id: idPrefix + 'Area' },
       btnImgShare, btnImgSave,
       el('button', { type: 'button', class: 'btn sm', id: 'btn-' + idPrefix + '-copy', onclick: () => copy() }, '카톡·문자 문구 복사'),
@@ -160,7 +163,7 @@ export function distSection({ idPrefix, getText, getPhone, getTitle, getFileName
           catch (e) { if (e && e.name === 'AbortError') toast('공유를 취소했습니다.', 'bad'); else copy('공유 시트를 열지 못해 배포 문구를 복사했습니다.'); }
         } else copy('이 브라우저는 공유 시트를 지원하지 않아 배포 문구를 복사했습니다 — 카카오톡·문자 앱에 붙여 넣으세요.');
       } }, '공유하기')),
-    el('div', { class: 'distnote', id: idPrefix + 'PrivacyNote' }, '※ 원본 이미지에는 생년월일·주소가 포함됩니다. 수신자 확인 후 전달하세요.'),
+    el('div', { class: 'distnote', id: idPrefix + 'PrivacyNote' }, pNote),
     status);
   return sec;
 }

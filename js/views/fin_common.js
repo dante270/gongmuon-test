@@ -1,14 +1,14 @@
-// 현장 원가 · 기성 · 외주 · 추가공사 공통 컴포넌트 (시제품 app.html v4.18 이식, v=20261231-3)
+// 현장 원가 · 기성 · 외주 · 추가공사 공통 컴포넌트 (시제품 app.html v4.18 이식, v=20261231-4)
 //   · 대표 「원가·기성」(js/views/money.js — 조회 전용) 과 본사 「기성·외주·추가공사」(js/views/bill.js — 편성·승인·지급·등록) 가 같은 골격을 쓴다.
 //   · finKpis / vatRule / finRows / subkFlow / subkTable / chgSection / openBudgetModal / openChgModal
-import { S } from '../state.js?v=20261231-3';
-import { el, dlabel, dshort, num, today, vatOf, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-3';
-import { updateRow, insertRow, getSignedUrl, uploadExtraFile, saveSiteBudgets, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261231-3';
-import { BUCKET } from '../config.js?v=20261231-3';
-import { extraOf } from '../cost.js?v=20261231-3';
-import { siteName } from '../derive.js?v=20261231-3';
-import { secHead } from './exec_common.js?v=20261231-3';
-import { render, reloadNow } from '../shell.js?v=20261231-3';
+import { S } from '../state.js?v=20261231-4';
+import { el, dlabel, dshort, num, today, vatOf, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-4';
+import { updateRow, insertRow, getSignedUrl, uploadExtraFile, saveSiteBudgets, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261231-4';
+import { BUCKET } from '../config.js?v=20261231-4';
+import { extraOf } from '../cost.js?v=20261231-4';
+import { siteName } from '../derive.js?v=20261231-4';
+import { secHead } from './exec_common.js?v=20261231-4';
+import { render, reloadNow } from '../shell.js?v=20261231-4';
 
 const N = v => Number(v) || 0;
 export const f1 = n => (Math.round((n || 0) * 10) / 10).toFixed(1);
@@ -310,6 +310,9 @@ export function openBudgetModal(sid, site, opts = {}) {
       oninput: e => { const amt = Math.round(Number(String(e.target.value).replace(/[^\d]/g, '')) || 0); m[k] = amt; const fmt = amt ? num(amt) : ''; if (e.target.value !== fmt) e.target.value = fmt; paintSum(); } });
   });
   paintSum();
+  const budgetSampleCsv = () => '구분,항목,금액,단위\n' +
+    '예산,노무비,' + Math.round(contract * 0.22) + ',\n예산,자재비,' + Math.round(contract * 0.31) + ',\n예산,장비비,' + Math.round(contract * 0.06) + ',\n예산,경비,' + Math.round(contract * 0.03) + ',\n예산,외주비,' + Math.round(contract * 0.31) + ',\n';
+  const csvArea = el('textarea', { class: 'budcsv', id: 'budCsv', 'aria-label': '내역서 CSV', rows: '4' });
   const modalBody = el('div', { class: 'col', style: 'gap:8px', id: 'bud-modal' },
     el('div', { class: 'mlbl' }, '① 실행예산 편성 — 도급 대비 % · 금액'),
     el('div', { class: 'budtop' },
@@ -324,9 +327,17 @@ export function openBudgetModal(sid, site, opts = {}) {
           paintSum();
         } })),
       el('div', { class: 'budpresets' }, [80, 85, 90, 93].map(pr => el('button', { type: 'button', class: 'btn sm', onclick: () => { const rEl = document.getElementById('budRate'); if (rEl) { rEl.value = String(pr); rEl.dispatchEvent(new Event('input')); } } }, pr + '%')))),
+    el('div', { class: 'ksub', style: 'margin-top:-4px' }, '목표 실행률을 바꾸면 ', el('b', null, '현재 비중대로'), ' 5개 항목에 자동 배분됩니다 · 항목의 ', el('b', null, '%'), '와 ', el('b', null, '금액(원)'), '은 서로 자동으로 계산됩니다.'),
     el('div', { class: 'budmain' }, el('div', { class: 'budhead' }, el('span', null, '항목'), el('span', null, '도급 대비 %'), el('span', null, '금액 (원)')),
       el('div', { class: 'budrows' }, BUD_ITEMS.map(([k, name]) => el('div', { class: 'budrow' }, el('label', { for: 'budPct_' + k }, name), pctInputs[k], amtInputs[k]))),
       sumBox),
+    el('div', { class: 'mlbl' }, '② 샘플 내역서(CSV) 불러오기'),
+    csvArea,
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'btn sm', id: 'btn-bud-sample', onclick: () => { csvArea.value = budgetSampleCsv(); flash('샘플 내역서(CSV)를 채웠습니다 — [내역서 반영]을 누르면 항목별 금액에 반영됩니다.'); } }, '샘플 내역서(CSV) 채우기'), el('button', { type: 'button', class: 'btn sm', id: 'btn-bud-apply', onclick: () => {
+      const keys = { '노무비': 'labor', '자재비': 'mat', '장비비': 'equip', '경비': 'exp', '외주비': 'sub' }; let n = 0;
+      String(csvArea.value || '').split(/\r?\n/).forEach(ln => { const c = ln.split(',').map(x => x.trim()); if (c.length < 3 || c[0] !== '예산' || !keys[c[1]]) return; const v = Math.round(Number(String(c[2]).replace(/[^\d]/g, '')) || 0); if (v > 0) { m[keys[c[1]]] = v; amtInputs[keys[c[1]]].value = num(v); n++; } });
+      paintSum(); flash(n ? '내역서의 예산 행 ' + n + '개를 ① 항목별 금액에 반영했습니다.' : '반영할 예산 행이 없습니다 — 샘플 내역서(CSV)를 먼저 채워 보세요.', n ? 'ok' : 'warn');
+    } }, '내역서 반영'), el('span', { class: 'ksub' }, '내역서의 예산 행이 ① 항목별 금액에 반영됩니다')),
     el('div', { class: 'note or' }, '저장하면 ', el('b', null, '실행예산 대비표'), '와 ', el('b', null, '예상 이익·이익률'), '이 즉시 바뀝니다.'));
 
   // ② 실행예산 단가표 (영수증 단가 초과 경고 기준) — 테스트본 기능 유지

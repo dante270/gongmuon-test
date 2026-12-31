@@ -1,12 +1,13 @@
 // 서류 탭 (v2.1) — 근로기준법 §17 월별 근로계약서 · 당일 단가 변경 확인서 · §48 임금명세서 · 신고기한(10/15/말일)·8일 룰 ·
 //   현장 사진대지(자동) · 제출용 서류 4묶음(안전관리비 5종/4종 · 출역·노무비 · 법정서류 · 대관) 미리보기/인쇄
-import { S } from '../state.js?v=20261231-3';
-import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261231-3';
-import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, mlabel, flash, openModal, closeModal } from '../util.js?v=20261231-3';
-import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged, isLegacyExemptContract, isLegacyExempt, siteLaborRoster } from '../derive.js?v=20261231-3';
-import { minWageFor } from '../config.js?v=20261231-3';
-import { render, reloadNow, setTab } from '../shell.js?v=20261231-3';
-import { secHead, siteBarHTML } from './exec_common.js?v=20261231-3';
+import { S } from '../state.js?v=20261231-4';
+import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261231-4';
+import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, mlabel, flash, openModal, closeModal } from '../util.js?v=20261231-4';
+import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged, isLegacyExemptContract, isLegacyExempt, siteLaborRoster } from '../derive.js?v=20261231-4';
+import { minWageFor } from '../config.js?v=20261231-4';
+import { render, reloadNow, setTab } from '../shell.js?v=20261231-4';
+import { secHead, siteBarHTML } from './exec_common.js?v=20261231-4';
+import { contractDocHTML, termsOf } from './labor_docs.js?v=20261231-4';
 
 // 이름 목록은 이름이 많은 회사(수십~수백 명)에서도 칩이 화면을 넘치지 않게 앞 5명까지만 적는다
 const names5 = list => list.slice(0, 5).join(', ') + (list.length > 5 ? ' 외 ' + (list.length - 5) + '명' : '');
@@ -30,7 +31,7 @@ export function viewDocs() {
   const site = siteById(sid) || {};
   const wrap = col();
 
-  // v=20261231-3 — 시제품 v4.18 구조: 현장바(sitebar) + 월 필터 한 줄 + ① 근로계약·임금명세서 ② 월말 마감·신고·기성·준공 ③ 현장 사진대지(+ 테스트본 제출용 서류 4묶음)
+  // v=20261231-4 — 시제품 v4.18 구조: 현장바(sitebar) + 월 필터 한 줄 + ① 근로계약·임금명세서 ② 월말 마감·신고·기성·준공 ③ 현장 사진대지(+ 테스트본 제출용 서류 4묶음)
   wrap.append(siteBarHTML(sites, sid, id => { S.docs.site = id; render(); }));
   wrap.append(el('div', { class: 'expfbar', id: 'dc-filter' },
     el('label', null, '월', el('input', { id: 'dc-month', type: 'month', value: month, onchange: e => { if (e.target.value) { S.docs.month = e.target.value; render(); } } })),
@@ -60,7 +61,7 @@ export function viewDocs() {
     secHead(1, '근로계약 · 임금명세서', '근로기준법 §17·§48 — 당일 단가 변경 자동 연동',
       overrides.length ? el('span', { class: 'chip warn', id: 'contract-badge' }, '단가 변경 ' + overrides.length + '명 · 계약서 연동')
         : el('span', { class: 'chip ok', id: 'contract-badge' }, '최근 단가 변경 0명')),
-    el('div', { class: 'ksub', style: 'margin-top:4px' }, '월별 근로계약서(근로기준법 §17) 제4조 — "현장 작업 배정에 따라 타 직종 업무를 수행한 날에는 사전 고지된 직종별 단가표에 따라 당일 일당을 적용한다." 단가가 바뀐 날만 변경 확인서(1일 계약 확인)와 일자별 임금명세서(§48)가 자동으로 갱신됩니다.'),
+    el('div', { class: 'ksub', style: 'margin-top:4px' }, '월별 근로계약서(근로기준법 §17) 제4조 — “현장 작업 배정에 따라 타 직종 업무를 수행한 날에는 사전 고지된 직종별 단가표에 따라 당일 일당을 적용한다.” 단가가 바뀐 날만 변경 확인서(1일 계약 확인)와 일자별 임금명세서(§48)가 자동으로 갱신됩니다.'),
     el('div', { class: 'scroll', style: 'margin-top:8px' }, el('table', { class: 'tbl ctable' },
       el('thead', null, el('tr', null, el('th', null, '직종별 단가표 (원/일)'), el('th', { class: 'n' }, '직영'), el('th', { class: 'n' }, '사무소'), el('th', { class: 'n' }, '업체'))),
       el('tbody', null, priceRows.length ? priceRows : el('tr', null, td('명부에 근로자가 없습니다.'))))),
@@ -157,7 +158,7 @@ export function viewDocs() {
   fillSheet();
   wrap.append(el('section', { class: 'card', id: 'photo-sheet' },
     secHead(3, '현장 사진대지 (자동)', '현장일보에 등록된 시공·공정 사진을 날짜·위치·공정 캡션과 함께 A4 사진대지로 자동 편집합니다',
-      el('span', { class: 'chip ' + (tiles.length ? 'ok' : 'warn'), id: 'photo-sheet-chip' }, tiles.length ? '사진 ' + tiles.length + '장 → A4 사진대지 6컷' : '사진 없음')),
+      el('span', { class: 'chip ' + (tiles.length ? 'ok' : 'warn'), id: 'photo-sheet-chip' }, tiles.length ? '사진 여러 장 → A4 사진대지 6컷' : '사진 없음')),
     el('div', { class: 'ksub', style: 'margin-top:4px' }, '현장일보에 등록된 시공·공정 사진을 ', el('b', null, '날짜·위치·공정 캡션'), '과 함께 A4 사진대지로 자동 편집합니다. (안전관리비 사진은 안전관리비 탭의 제출서류 사진대지에서 인쇄합니다.)'),
     tiles.length ? psGrid : el('div', { class: 'empty', style: 'margin-top:8px' }, '현장일보에 등록된 시공·공정 사진이 없습니다 — 현장일보 사진을 제출하면 여기에 자동 편성됩니다.'),
     el('div', { class: 'row noprint', style: 'margin-top:10px;align-items:center' },
@@ -195,8 +196,9 @@ export function viewDocs() {
   async function openDocPreview(w, log) {
     const served = !!w.confirm_served_at;
     const workerId = w.worker_id;
+    // 시제품 docPreviewHTML: 최근 출역 3일(오늘 포함)만 임금명세서에 적는다
     const wDays = logs.filter(l => l.id !== log.id && S.data.logWorkers.some(x => x.log_id === l.id && (workerId ? x.worker_id === workerId : x.name === w.name)));
-    const days = wDays.slice(0, 8).reverse().map(l => { const x = S.data.logWorkers.find(y => y.log_id === l.id && (workerId ? y.worker_id === workerId : y.name === w.name)); return { date: l.log_date, job: x.job, wage: Number(x.wage) || 0, qty: Number(x.work_qty) || 0 }; });
+    const days = wDays.slice(0, 2).reverse().map(l => { const x = S.data.logWorkers.find(y => y.log_id === l.id && (workerId ? y.worker_id === workerId : y.name === w.name)); return { date: l.log_date, job: x.job, wage: Number(x.wage) || 0, qty: Number(x.work_qty) || 0 }; });
     days.push({ date: log.log_date, job: w.job, wage: Number(w.wage) || 0, qty: Number(w.work_qty) || 0, today: true, changed: w.job !== w.base_job });
     const payWage = w.pay_type === '사무소' ? (x => Math.round(x * 0.9)) : (x => x);
     const dayRows = days.map(x => { const pw = payWage(x.wage), base = Math.round(x.qty * pw), ded = dailyDeductions(base); return { ...x, pw, base, ded }; });
@@ -211,51 +213,50 @@ export function viewDocs() {
         el('tr', null, el('th', null, '명부 기본'), el('td', null, (w.base_job || w.job) + ' · ' + won(w.base_wage)), el('th', null, '오늘 적용'), el('td', null, el('b', null, w.job + ' · ' + won(w.wage)))),
         el('tr', null, el('th', null, '변경 사유'), el('td', { colspan: '3' }, w.wage_reason || '당일 작업 배정 변경')),
         el('tr', { class: 'tot' }, el('th', null, '오늘 지급액'), el('td', { colspan: '3', class: 'n' }, won(grossToday) + '원 = ' + fg(w.work_qty) + '공수 × ' + num(w.wage) + '원'))),
-      el('p', null, '위 근로자는 월별 근로계약서 제4조(직종별 단가표 연동)에 따라 오늘 하루 적용 직종·일당을 확인합니다. 명부의 기본 직종·일당은 변경되지 않습니다. ' + minW.year + '년 최저임금 ' + num(minW.hourly) + '원/시 이상 확인. 근로자 확인(서명): ____________ · 사용자 ' + companyName + ' (인) · 교부일시: ' + (served ? String(w.confirm_served_at).slice(0, 16).replace('T', ' ') : '교부 전')));
+      el('p', null, '위 근로자는 월별 근로계약서 제4조(직종별 단가표 연동)에 따라 오늘 하루 적용 직종·일당을 확인합니다. 명부의 기본 직종·일당은 변경되지 않습니다. ' + minW.year + '년 최저임금 ' + won(minW.hourly) + '/시 이상 확인.', el('br'), '근로자 확인 (서명): ____________  사용자 ' + companyName + ' (인)  교부일시: ' + (served ? String(w.confirm_served_at).slice(0, 16).replace('T', ' ') : '교부 전')));
     const payslip = el('div', { class: 'doc', id: 'doc-payslip' },
       el('h3', null, '임 금 명 세 서'), el('div', { class: 'dsub' }, '근로기준법 §48 · ' + month + '분 · 일자별 적용 단가 반영'),
       el('table', null,
         el('tr', null, el('th', null, '사업주'), el('td', null, companyName), el('th', null, '근로자'), el('td', null, w.name)),
-        el('tr', null, el('th', null, '소속·직종'), el('td', null, w.pay_type + (w.org && w.org !== w.pay_type ? ' · ' + w.org : '') + ' · ' + w.job), el('th', null, '지급일'), el('td', null, nextMonth(month) + '-10'))),
+        el('tr', null, el('th', null, '소속·직종'), el('td', null, (w.pay_type === '직영' ? '직영' : (w.org || w.pay_type)) + ' · ' + w.job + (w.job !== (w.base_job || '') ? ' (명부 기본 ' + (w.base_job || '') + ')' : '')), el('th', null, '지급일'), el('td', null, '매월 10일 (전월분)'))),
       el('div', { class: 'scroll' }, el('table', { class: 'pay', style: 'margin-top:8px' },
         el('thead', null, el('tr', null, ['일자', '적용 직종', '일당', '공수', '지급액', '공제', '실지급'].map((h, i) => el('th', { class: i >= 2 ? 'n' : null }, h)))),
         el('tbody', null, dayRows.map(x => el('tr', { style: x.today ? 'background:#FFF6E5' : null },
-            el('td', null, x.date), el('td', null, x.job + (x.changed ? ' (변경)' : '')), el('td', { class: 'n' }, won(x.pw)), el('td', { class: 'n' }, fg(x.qty)), el('td', { class: 'n' }, won(x.base)), el('td', { class: 'n' }, won(x.ded.total)), el('td', { class: 'n' }, won(x.ded.net)))),
+            el('td', null, x.date), el('td', null, x.job, (x.today && x.job !== (w.base_job || '')) ? el('b', null, ' (변경)') : null), el('td', { class: 'n' }, won(x.pw)), el('td', { class: 'n' }, fg(x.qty)), el('td', { class: 'n' }, won(x.base)), el('td', { class: 'n' }, won(x.ded.total)), el('td', { class: 'n' }, won(x.ded.net)))),
           el('tr', { class: 'tot' }, el('td', { colspan: '4' }, '합계'), el('td', { class: 'n' }, won(sum.base)), el('td', { class: 'n' }, won(sum.ded)), el('td', { class: 'n' }, won(sum.net)))))),
-      el('p', null, '공제 내역: 일용근로소득세 ' + won(sum.tax) + ' · 지방소득세 ' + won(sum.local) + ' · 고용보험 ' + won(sum.employ) + '(0.9%). 일용근로소득세 = (일급 − 150,000원) × 6% × 45%(실효 2.7%), 1,000원 미만 소액부징수. 국민연금·건강보험은 월 8일·60시간 이상 출역 시 부과. 주휴수당은 일급에 미포함(1주 15시간 이상 개근 시 통상시급 × 8시간 별도 지급).'),
-      w.pay_type === '사무소' ? el('p', null, '인력사무소 수수료 10% — 지급액(일당의 90%) 기준으로 명세서를 작성합니다.') : null);
+      el('p', null, '공제 내역: 일용근로소득세 ' + won(sum.tax) + ' · 지방소득세 ' + won(sum.local) + ' · 고용보험 ' + won(sum.employ) + '(0.9%). 일용근로소득세 = (일급 − 150,000원) × 6% × 45%(실효 2.7%), 1,000원 미만 소액부징수. 국민연금·건강보험은 월 8일 미만 출역 시 직장가입 요건 미충족 — 월 8일 이상 출역 시 부과. 주휴수당은 일급에 미포함(1주 15시간 이상 개근 시 별도 지급).'),
+      w.pay_type === '사무소' ? el('p', null, '인력사무소 수수료 10% — 오늘 ' + num(Math.round(grossToday * 0.1)) + '원은 사무소 몫으로, 지급액(일당의 90%) 기준으로 명세서를 작성합니다.') : null);
 
     const actions = [];
+    if (served) actions.push(el('span', { class: 'chip ok', id: 'served-chip' }, '교부 완료 ✓ ' + String(w.confirm_served_at).slice(0, 16).replace('T', ' ')));
+    else if (ro) actions.push(el('span', { class: 'chip' }, '미교부 · 본사 처리'));
     if (!served && !ro) actions.push(el('button', { type: 'button', class: 'btn pri sm', id: 'btn-serve-doc', onclick: async ev => {
       ev.target.disabled = true;
       const res = await serveWageConfirm(log.id, w.name, w.worker_id);
       if (!res.ok) { flash(res.message, 'bad'); ev.target.disabled = false; return; }
       flash('변경 확인서·임금명세서 교부 완료로 기록했습니다.');
       closeModal(); await reloadNow();
-    } }, '교부 완료 처리'));
+    } }, '확인서·임금명세서 교부 완료 처리'));
     actions.push(el('button', { type: 'button', class: 'btn sm', onclick: () => window.print() }, '인쇄 / PDF 미리보기'));
-    actions.push(el('span', { class: 'ksub', style: 'align-self:center' }, '근로기준법 §17② 교부 의무(위반 시 500만 원 이하 벌금) · §48② 임금명세서 교부'));
+    actions.push(el('span', { class: 'ksub', style: 'align-self:center' }, '근로기준법 §17② 교부 의무 · §48② 임금명세서 교부'));
     openModal(w.name + ' — 당일 단가 변경 확인서 · 임금명세서', el('div', { class: 'col', style: 'gap:12px', id: 'doc-preview' }, changeDoc, payslip), actions);
   }
 
-  /* ================= 모달: 표준 근로계약서 ================= */
+  /* ================= 모달: 월별 근로계약서 미리보기 — 시제품 contractDocHTML 전문 그대로 ================= */
   function openContractPreview() {
     const w = roster[0];
     if (!w) { flash('명부에 근로자가 없습니다.', 'warn'); return; }
-    const hourly = Math.round((Number(w.wage) || 0) / 8);
-    const doc = el('div', { class: 'doc', id: 'doc-contract' },
-      el('h3', null, '일용근로자 표준 근로계약서'), el('div', { class: 'dsub' }, '근로기준법 §17 · ' + month + '분 · ' + S.company.name),
-      el('table', null,
-        el('tr', null, el('th', null, '근로자'), el('td', null, w.name + ' (' + w.pay_type + ' · ' + w.job + ')'), el('th', null, '사업주'), el('td', null, S.company.name + (S.company.ceo_name ? ' 대표 ' + S.company.ceo_name : ''))),
-        el('tr', null, el('th', null, '근로개시일'), el('td', null, month + '-01'), el('th', null, '계약기간'), el('td', null, month + '-01 ~ ' + month + '-' + pad(monthEnd(month)) + ' (일 단위 갱신)')),
-        el('tr', null, el('th', null, '근무장소'), el('td', { colspan: '3' }, (site.name || '') + (site.addr ? ' (' + site.addr + ')' : ''))),
-        el('tr', null, el('th', null, '소정근로시간'), el('td', null, '1일 8시간 (08:00~17:00, 휴게 1시간)'), el('th', null, '공수 기준'), el('td', null, '1.0 기본 · 야근 1.5 · 철야 2.0')),
-        el('tr', null, el('th', null, '임금 (일급)'), el('td', { colspan: '3' }, el('b', null, w.job + ' ' + won(w.wage)), ' · 통상시급 ' + won(hourly) + ' (' + minW.year + '년 최저임금 ' + won(minW.hourly) + '원/시의 ' + fg(Math.round(hourly / minW.hourly * 100)) + '%) · 주휴수당 별도(1주 15시간 이상 개근 시 통상시급 × 8시간)')),
-        el('tr', null, el('th', null, '제4조 (직종별 단가표)'), el('td', { colspan: '3' }, '현장 작업 배정에 따라 타 직종 업무를 수행한 날에는 사전 고지된 직종별 단가표에 따라 당일 일당을 적용한다. (별첨 직종별 단가표 · 당일 변경은 「당일 단가 변경 확인서」로 확인)')),
-        el('tr', null, el('th', null, '가산·휴일·연차'), el('td', { colspan: '3' }, '연장 150% · 야간(22:00~06:00) 150% · 휴일 150%(8시간 초과 200%) · 주휴일 §55 · 연차 §60 · 상시 5인 미만 가산 제외')),
-        el('tr', null, el('th', null, '임금 지급'), el('td', { colspan: '3' }, '매월 말일 지급 · 임금명세서(§48) 서면/전자 교부 · 4대보험·소득세는 법정 요율로 원천징수'))),
-      el('p', null, '위 근로조건을 확인하고 서면 계약서 1부를 교부받았습니다. · 근로자 (서명) ' + w.name + ' · ' + month + '분 ' + roster.length + '명 중 서명 ' + signedRoster.length + '명 완료' + (unsigned.length ? ' (미서명 ' + unsigned.length + '명 — ' + names5(unsigned.map(x => x.name)) + ')' : '')));
-    openModal('월별 근로계약서 (§17) 표준 양식', el('div', null, doc), [el('button', { type: 'button', class: 'btn sm', onclick: () => window.print() }, '계약서 인쇄 / PDF 미리보기'),
+    const signedC = contracts.find(c => c.worker_id === w.id) || null;
+    const synth = {
+      worker_id: w.id, worker_name: w.name, site_id: sid, contract_month: month, job: w.job, wage: w.wage,
+      employer: { name: S.company.name, ceo_name: S.company.ceo_name, biz_no: S.company.biz_no, address: S.company.address, phone: S.company.phone },
+      worker_info: { name: w.name, job: w.job, org: w.org, pay_type: w.pay_type, birth: w.birth, phone: w.phone, addr: w.addr },
+      terms: Object.assign(termsOf({ contract_month: month, job: w.job }), { startDate: month + '-01', endDate: month + '-' + pad(monthEnd(month)), place: (site.name || '') + (site.addr || site.address ? ' (' + (site.addr || site.address) + ')' : ''), duty: w.job, issued: !!signedC, issuedDate: signedC ? String(signedC.signed_at || '').slice(0, 10) : '' }),
+      signed_at: signedC ? signedC.signed_at : null,
+    };
+    const doc = contractDocHTML(signedC || synth, site, {});
+    openModal('월별 근로계약서 (§17) · 건설일용근로자 표준 근로계약서 — ' + month + '분 ' + roster.length + '명 중 서명 ' + signedRoster.length + '명 완료' + (unsigned.length ? ' (미서명 ' + unsigned.length + '명 — ' + names5(unsigned.map(x => x.name)) + ')' : ''),
+      el('div', { id: 'doc-contract-wrap', style: 'margin-top:6px' }, doc), [el('button', { type: 'button', class: 'btn sm', onclick: () => window.print() }, '계약서 인쇄 / PDF 미리보기'),
       el('span', { class: 'ksub', style: 'align-self:center' }, '실제 서명·교부는 [근로계약서 작성·서명 관리]에서 합니다')]);
   }
 

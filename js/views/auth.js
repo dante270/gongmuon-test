@@ -1,7 +1,7 @@
 // 로그인 · 회원가입 · 비밀번호 재설정 · 첫 회사 만들기 화면
-import { sb, errorText } from '../client.js?v=20261231-3';
-import { createCompany } from '../data.js?v=20261231-3';
-import { el, $ } from '../util.js?v=20261231-3';
+import { sb, errorText } from '../client.js?v=20261231-4';
+import { createCompany } from '../data.js?v=20261231-4';
+import { el, $ } from '../util.js?v=20261231-4';
 
 // SVG는 el()(HTML 네임스페이스)로 만들면 그려지지 않으므로 마크업으로 넣습니다.
 const LOGO_SVG = '<svg width="46" height="46" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#0B1220"/><rect x="10" y="30" width="76" height="38" rx="19" fill="#2E5BFF"/><circle cx="64" cy="49" r="14" fill="#fff"/><path d="M57.5 49.5l4.5 4.5 8.5-9.5" fill="none" stroke="#2E5BFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';

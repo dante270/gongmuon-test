@@ -1,8 +1,8 @@
 // 데이터 액세스 — 모두 실제 Supabase Auth · PostgreSQL · Storage 를 사용합니다.
-import { sb, errorText } from './client.js?v=20261231-3';
-import { S, emptyData } from './state.js?v=20261231-3';
-import { BUCKET } from './config.js?v=20261231-3';
-import { safeFileName, today, nowStamp } from './util.js?v=20261231-3';
+import { sb, errorText } from './client.js?v=20261231-4';
+import { S, emptyData } from './state.js?v=20261231-4';
+import { BUCKET } from './config.js?v=20261231-4';
+import { safeFileName, today, nowStamp } from './util.js?v=20261231-4';
 
 /* ===================== 로그인 · 회사 ===================== */
 
@@ -110,7 +110,7 @@ export async function loadSubs(target = S.data) {
     const { data, error } = await sb.rpc('my_sub_summary');
     if (error) throw new Error(errorText(error));
     target.subSum = data || [];
-    await loadMgrBoard(target);   // v=20261231-3 — 현장소장 기성·외주·추가공사 보드 (함수 미적용이어도 앱은 멈추지 않는다)
+    await loadMgrBoard(target);   // v=20261231-4 — 현장소장 기성·외주·추가공사 보드 (함수 미적용이어도 앱은 멈추지 않는다)
     return;
   }
   const list = [['vendors', 'vendors'], ['subs', 'sub_contracts'], ['subChanges', 'sub_changes'], ['subClaims', 'sub_claims'], ['subPays', 'sub_payments'], ['subFiles', 'sub_files']];
@@ -642,7 +642,7 @@ export async function clearLegacyExempt({ workerId, siteId, month }) {
   return { ok: true };
 }
 
-/* ===================== v=20261231-3 — 현장소장 기성·외주·추가공사 보드 (RPC 초안: sql/20261230-8_mgr_bill.sql) ===================== */
+/* ===================== v=20261231-4 — 현장소장 기성·외주·추가공사 보드 (RPC 초안: sql/20261230-8_mgr_bill.sql) ===================== */
 
 // 소장은 RLS 로 sub_* · extra_works · site_budgets · site_finance 를 직접 못 읽는다 → 담당 현장 것만 서버(RPC)가 내려준다.
 // 함수가 아직 없어도(null·오류) 앱이 멈추지 않게 삼키고 S.data.board = null 로 둔다.
@@ -680,7 +680,7 @@ export async function uploadExtraFile({ companyId, siteId, kind, file }) {
   return { ok: true, path };
 }
 
-/* ===================== v=20261231-3 — v4.18 표준계약서 전자서명·배포 · 신규 컬럼 없을 때 폴백 =====================
+/* ===================== v=20261231-4 — v4.18 표준계약서 전자서명·배포 · 신규 컬럼 없을 때 폴백 =====================
    · labor_contracts 새 컬럼: terms(근로조건 jsonb) · owner_sig_path · sig_at · dist(배포 이력)
    · equipment_rentals 새 컬럼: lease_terms · lessee_sig_path · lessor_sig_path · sig_at · dist
    · 아직 SQL(sync_v418.sql)을 적용하지 않아 컬럼이 없으면(42703/PGRST204) 기존 컬럼(JSONB) 안에 접어 넣어 저장한다. */
@@ -758,7 +758,7 @@ export async function updateRentalLease(rentalId, row) {
   return { ok: true };
 }
 
-/* v=20261231-3 — 안전관리비 증빙 누락 보완: 빠진 증빙 파일만 더 올려 docs 를 합친다 */
+/* v=20261231-4 — 안전관리비 증빙 누락 보완: 빠진 증빙 파일만 더 올려 docs 를 합친다 */
 export async function addSafetyDocs(item, files) {
   const uploaded = []; const docs = { ...(item.docs || {}) };
   for (const [k, f] of Object.entries(files || {})) {

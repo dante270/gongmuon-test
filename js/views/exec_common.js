@@ -1,6 +1,6 @@
 // 대표(exec)·본사 화면 공통 — 시제품(app.html v4.18) 의 secHead · jumpChips · 공기/공정률 막대 · 현장바(sitebar) DOM 을 그대로 옮긴 모음.
-import { el, dlabel, dshort, num, today } from '../util.js?v=20261231-3';
-import { sitePeriod, siteDone, siteDoneDate, siteKind, safetyManaged, siteById, siteName } from '../derive.js?v=20261231-3';
+import { el, dlabel, dshort, num, today } from '../util.js?v=20261231-4';
+import { sitePeriod, siteDone, siteDoneDate, siteKind, safetyManaged, siteById, siteName } from '../derive.js?v=20261231-4';
 
 /* 시제품 secHead(num, title, sub, right) */
 export const secHead = (n, title, sub, right, id) => el('div', { class: 'sechead', id: id || null },

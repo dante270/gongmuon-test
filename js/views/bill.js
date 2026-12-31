@@ -1,27 +1,27 @@
-// 기성·외주·추가공사 — 본사(hq) : 시제품(app.html v4.18) viewHqBill 구조 그대로 (v=20261231-3)
+// 기성·외주·추가공사 — 본사(hq) : 시제품(app.html v4.18) viewHqBill 구조 그대로 (v=20261231-4)
 //   현장바 + 제목 '기성·외주·추가공사' + jumpchips 3 + KPI 4칸
 //   ① 실행예산 대비표 (공정률 슬라이더·입력 + 5항목 막대 + [실행예산 편성·수정] + [공정률 저장])
 //   ② 외주(협력업체) 도급계약 · 기성 · 지급 (3단계 카드 + 처리 이력 + 업체별 표 + [지급 처리] · [변경계약])
 //   ③ 추가공사 · 설계변경 ([+ 추가공사 · 설계변경 등록])
 //   현장소장(대표의 현장소장 보기 모드 포함)은 viewBillMgr 의 4섹션 화면.
-import { S } from '../state.js?v=20261231-3';
-import { saveSiteProgress } from '../data.js?v=20261231-3';
-import { el, col, num, fg, unc, moneyInput, flash, openModal, closeModal, today } from '../util.js?v=20261231-3';
-import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261231-3';
-import { insertRow } from '../data.js?v=20261231-3';
-import { budgetCalc } from './ceo.js?v=20261231-3';
-import { liveContracts, openSub, openSubPay } from './subcon.js?v=20261231-3';
-import { openNewSubModal } from './subcon.js?v=20261231-3';
-import { render, reloadNow } from '../shell.js?v=20261231-3';
-import { viewBillMgr } from './bill_mgr.js?v=20261231-3';
-import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-3';
-import { finKpis, finRows, subkFlow, subkTable, chgSection, f1, openBudgetModal } from './fin_common.js?v=20261231-3';
+import { S } from '../state.js?v=20261231-4';
+import { saveSiteProgress } from '../data.js?v=20261231-4';
+import { el, col, num, fg, unc, moneyInput, flash, openModal, closeModal, today } from '../util.js?v=20261231-4';
+import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261231-4';
+import { insertRow } from '../data.js?v=20261231-4';
+import { budgetCalc } from './ceo.js?v=20261231-4';
+import { liveContracts, openSub, openSubPay } from './subcon.js?v=20261231-4';
+import { openNewSubModal } from './subcon.js?v=20261231-4';
+import { render, reloadNow } from '../shell.js?v=20261231-4';
+import { viewBillMgr } from './bill_mgr.js?v=20261231-4';
+import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-4';
+import { finKpis, finRows, subkFlow, subkTable, chgSection, f1, openBudgetModal } from './fin_common.js?v=20261231-4';
 
 const N = v => Number(v) || 0;
 
 export function viewBill() {
   const ro = isExec();   // 대표 · 보기 전용 — 공정률·실행예산·승인·지급·등록 버튼을 숨긴다
-  // v=20261231-3 — 현장소장 + 대표의 「현장소장」 보기 모드는 시제품과 같은 4개 섹션(기성·외주·추가공사)
+  // v=20261231-4 — 현장소장 + 대표의 「현장소장」 보기 모드는 시제품과 같은 4개 섹션(기성·외주·추가공사)
   const mgrView = !isHQ() && (!ro || execMode() === 'manager');
   const sites = mySites();
   if (!sites.length) return el('div', { class: 'card empty' }, (isHQ() || ro) ? '등록된 현장이 없습니다. [계약 관리 → 원도급 계약]에서 현장을 먼저 등록해 주세요.' : '권한이 부여된 현장이 없습니다. 본사가 [계약 관리 → 원도급 계약]에서 소장을 배정하면 여기에 나타납니다.');

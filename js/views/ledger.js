@@ -1,14 +1,14 @@
-// 서류 > 4 경리 내보내기 (v=20261231-3) — 시제품(app.html v4.18) viewLedger 구조 그대로
+// 서류 > 4 경리 내보내기 (v=20261231-4) — 시제품(app.html v4.18) viewLedger 구조 그대로
 //   공무 5분류(노무·자재·장비·외주·현장경비) 장부를 CSV(UTF-8 BOM) / 엑셀(.xls)로 내려받는다.
 //   날짜 · 현장 · 공무분류 · 거래처/성명 · 품목/내용 · 공급가 · VAT · 합계 · 증빙구분 · 지급상태 · 미지급금 · 비고
 //   ① 1 경리 내보내기(필터·KPI·다운로드) ② 2 공무 5분류 소계 ③ 3 내보내기 미리보기
-import { S } from '../state.js?v=20261231-3';
-import { el, col, td, dshort, won, num, today } from '../util.js?v=20261231-3';
-import { allSites, isHQ, siteName } from '../derive.js?v=20261231-3';
-import { LEDGER_HEAD } from '../config.js?v=20261231-3';
-import { ledgerRows, ledgerTotals, downloadLedgerCsv, downloadLedgerExcel } from '../ledger.js?v=20261231-3';
-import { render } from '../shell.js?v=20261231-3';
-import { secHead } from './exec_common.js?v=20261231-3';
+import { S } from '../state.js?v=20261231-4';
+import { el, col, td, dshort, won, num, today } from '../util.js?v=20261231-4';
+import { allSites, isHQ, siteName } from '../derive.js?v=20261231-4';
+import { LEDGER_HEAD } from '../config.js?v=20261231-4';
+import { ledgerRows, ledgerTotals, downloadLedgerCsv, downloadLedgerExcel } from '../ledger.js?v=20261231-4';
+import { render } from '../shell.js?v=20261231-4';
+import { secHead } from './exec_common.js?v=20261231-4';
 
 export function viewLedger() {
   const sites = isHQ() ? allSites() : allSites();

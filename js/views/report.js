@@ -1,10 +1,10 @@
-// 서류 > 3 신고 자료 (v=20261231-3) — 시제품(app.html v4.18) reportCardHTML 구조 그대로
+// 서류 > 3 신고 자료 (v=20261231-4) — 시제품(app.html v4.18) reportCardHTML 구조 그대로
 //   확정된 일보의 개인별 출역일수·공수·지급액으로 일용근로자 근로내용확인신고 표를 만든다 · 현장바(sitebar) + 월 필터 한 줄
-import { S } from '../state.js?v=20261231-3';
-import { el, col, td, today, won, num, fg, mlabel, downloadCsv, dlabel, sortBy, pad, nextMonth, monthEnd, copyText, flash } from '../util.js?v=20261231-3';
-import { mySites, siteById, logWorkersOf, workerFee, isExec } from '../derive.js?v=20261231-3';
-import { render } from '../shell.js?v=20261231-3';
-import { secHead, siteBarHTML } from './exec_common.js?v=20261231-3';
+import { S } from '../state.js?v=20261231-4';
+import { el, col, td, today, won, num, fg, mlabel, downloadCsv, dlabel, sortBy, pad, nextMonth, monthEnd, copyText, flash } from '../util.js?v=20261231-4';
+import { mySites, siteById, logWorkersOf, workerFee, isExec } from '../derive.js?v=20261231-4';
+import { render } from '../shell.js?v=20261231-4';
+import { secHead, siteBarHTML } from './exec_common.js?v=20261231-4';
 
 export function viewReport() {
   const ro = isExec();

@@ -3,32 +3,32 @@
 //   소장(manager): 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
 //   대표(exec, 보기 전용): 상단 보기 모드 스위치 [대표 | 본사 | 현장소장]
 //     · 대표(기본): 경영 현황 | 원가·기성 (2탭) · 본사: 본사 탭 7개 · 현장소장: 소장 탭 4개 — 모든 모드 읽기 전용(쓰기 버튼 숨김)
-import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261231-3';
-import { sb } from './client.js?v=20261231-3';
-import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261231-3';
-import { el, $, flash, today } from './util.js?v=20261231-3';
-import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261231-3';
-import { PLAN_LABEL } from './config.js?v=20261231-3';
-import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261231-3';
-import { viewCheck } from './views/check.js?v=20261231-3';
-import { viewCeo } from './views/ceo.js?v=20261231-3';
-import { viewDaily } from './views/daily.js?v=20261231-3';
-import { viewReceipt } from './views/receipt.js?v=20261231-3';
-import { viewBill } from './views/bill.js?v=20261231-3';
-import { viewDocs } from './views/docs.js?v=20261231-3';
-import { viewLabor } from './views/labor.js?v=20261231-3';
-import { viewGongmu } from './views/gongmu.js?v=20261231-3';
-import { viewReport } from './views/report.js?v=20261231-3';
-import { viewContractsTab } from './views/contracts_tab.js?v=20261231-3';
-import { viewMoney } from './views/money.js?v=20261231-3';
-import { viewLedger } from './views/ledger.js?v=20261231-3';
-import { viewSubs } from './views/subcon.js?v=20261231-3';
-import { viewCost } from './views/cost.js?v=20261231-3';
+import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261231-4';
+import { sb } from './client.js?v=20261231-4';
+import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261231-4';
+import { el, $, flash, today } from './util.js?v=20261231-4';
+import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261231-4';
+import { PLAN_LABEL } from './config.js?v=20261231-4';
+import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261231-4';
+import { viewCheck } from './views/check.js?v=20261231-4';
+import { viewCeo } from './views/ceo.js?v=20261231-4';
+import { viewDaily } from './views/daily.js?v=20261231-4';
+import { viewReceipt } from './views/receipt.js?v=20261231-4';
+import { viewBill } from './views/bill.js?v=20261231-4';
+import { viewDocs } from './views/docs.js?v=20261231-4';
+import { viewLabor } from './views/labor.js?v=20261231-4';
+import { viewGongmu } from './views/gongmu.js?v=20261231-4';
+import { viewReport } from './views/report.js?v=20261231-4';
+import { viewContractsTab } from './views/contracts_tab.js?v=20261231-4';
+import { viewMoney } from './views/money.js?v=20261231-4';
+import { viewLedger } from './views/ledger.js?v=20261231-4';
+import { viewSubs } from './views/subcon.js?v=20261231-4';
+import { viewCost } from './views/cost.js?v=20261231-4';
 
 /* ===================== 역할별 탭 정의 ===================== */
 
 // 본사 탭 7개 — 대표(exec)는 상단 보기 모드 스위치 [본사]로 이 탭을 읽기 전용으로 연다
-// v=20261231-3 — 시제품 v4.15 탭 순서: '확인·마감'이 본사 첫 번째 탭 (기본 진입)
+// v=20261231-4 — 시제품 v4.15 탭 순서: '확인·마감'이 본사 첫 번째 탭 (기본 진입)
 const HQ_TABS = [
   ['check', '확인·마감', '확인'],
   ['contracts', '계약', '계약'],
@@ -44,7 +44,7 @@ export const ROLE_TABS = {
   hq: HQ_TABS,
   manager: [
     ['daily', '현장일보', '일보'],
-    ['contracts', '계약', '계약'],                 // v=20261231-3 · 시제품 v4.17: 현장일보와 경비·영수증 사이 '계약'(근로계약·장비계약) 탭
+    ['contracts', '계약', '계약'],                 // v=20261231-4 · 시제품 v4.17: 현장일보와 경비·영수증 사이 '계약'(근로계약·장비계약) 탭
     ['receipt', '경비·영수증', '영수증'],
     ['safety', '안전관리비', '안전비'],
     ['bill', '기성·외주·추가공사', '기성'],
@@ -58,7 +58,7 @@ export const CONTRACT_SHEETS = [['site', '현장 · 원도급 등록'], ['labor'
 // (원도급 계약과 외주 도급계약은 본사 전용으로 유지)
 export const CONTRACT_MGR_SHEETS = [['labor', '근로계약'], ['equip', '장비계약']];
 export const DOC_SHEETS = [['docs', '근로계약 · 마감 · 사진대지'], ['labor', '노무비 · 장비 집계'], ['report', '신고 자료'], ['ledger', '경리 내보내기']];
-// v=20261231-3 — 시제품 v4.18: 본사 「기성·외주·추가공사」는 하위 시트 없이 한 화면(① 실행예산 대비표 ② 외주·도급·지급 ③ 추가공사·설계변경) + 탭 드롭다운 점프 메뉴
+// v=20261231-4 — 시제품 v4.18: 본사 「기성·외주·추가공사」는 하위 시트 없이 한 화면(① 실행예산 대비표 ② 외주·도급·지급 ③ 추가공사·설계변경) + 탭 드롭다운 점프 메뉴
 
 // 대표(exec)는 보기 모드(대표/본사/현장소장)에 따라 탭 구성을 바꾼다 — isExec() 는 그대로 true 라 쓰기는 항상 막힌다
 export const execViewMode = () => (isExec() ? (S.execMode || 'exec') : isHQ() ? 'hq' : 'manager');
@@ -69,11 +69,11 @@ export const tabSheets = t => {
   const role = myRole();
   if (t === 'contracts') return role === 'hq' ? CONTRACT_SHEETS : role === 'manager' ? CONTRACT_MGR_SHEETS : [];
   if (t === 'docs') return role === 'hq' ? DOC_SHEETS : [];
-  return [];   // v=20261231-3 — 기성·외주·추가공사(본사·소장)·경비·영수증(본사·소장)·안전관리비는 시트 없이 한 화면 + 섹션 바로가기
+  return [];   // v=20261231-4 — 기성·외주·추가공사(본사·소장)·경비·영수증(본사·소장)·안전관리비는 시트 없이 한 화면 + 섹션 바로가기
 
 };
 
-// v=20261231-3 — 시제품(app.html v4.18) 탭 호버 드롭다운: 화면 안 섹션으로 바로가는 메뉴(경영 현황 · 원가·기성 · 확인·마감 · 기성·외주·추가공사 · 경비·영수증)
+// v=20261231-4 — 시제품(app.html v4.18) 탭 호버 드롭다운: 화면 안 섹션으로 바로가는 메뉴(경영 현황 · 원가·기성 · 확인·마감 · 기성·외주·추가공사 · 경비·영수증)
 export const TAB_JUMPS = {
   ceo: [['sec-exec-sum', '전 현장 요약', 1], ['sec-exec-unpaid', '미지급금 처리 현황', 2], ['sec-exec-approve', '최종 승인 필요', 3], ['sec-exec-alert', '예산 초과 경보', 4]],
   money: [['sec-budget', '실행예산 대비표', 1], ['sec-subk', '외주 · 도급 · 지급', 2], ['sec-chg', '추가공사 · 설계변경', 3]],
@@ -235,7 +235,7 @@ function sheetNode() {
       if (sh === 'ledger') return viewLedger();
       return viewDocs();
     }
-    case 'bill': return viewBill();   // v=20261231-3 — 본사: 시제품 viewHqBill 한 화면(①②③) · 현장소장: 4섹션(viewBillMgr)
+    case 'bill': return viewBill();   // v=20261231-4 — 본사: 시제품 viewHqBill 한 화면(①②③) · 현장소장: 4섹션(viewBillMgr)
     case 'safety': S.gongmu.tab = 'safe'; return viewGongmu();
     case 'check': return viewCheck();
     case 'ceo': return viewCeo();

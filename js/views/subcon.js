@@ -1,14 +1,14 @@
 // 협력업체(외주) 계약 · 변경 · 기성 · 지급 · 계약서 파일 + 거래처 명부
 //   본사: 등록·수정 / 대표: 보기만 / 소장: 담당 현장의 업체별 계약금액·지급액·잔액만 (서버가 그 값만 보낸다)
 //   금액은 모두 공급가액(부가세 별도). 계약금액은 변경계약 반영 후 금액.
-import { S } from '../state.js?v=20261231-3';
-import { el, col, stat, table, td, today, addD, dayDiff, dshort, dlabel, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261231-3';
-import { live, rentAmt } from '../cost.js?v=20261231-3';
-import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261231-3';
-import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261231-3';
-import { BUCKET } from '../config.js?v=20261231-3';
-import { render, reloadNow } from '../shell.js?v=20261231-3';
-import { secHead, siteBarHTML } from './exec_common.js?v=20261231-3';
+import { S } from '../state.js?v=20261231-4';
+import { el, col, stat, table, td, today, addD, dayDiff, dshort, dlabel, won, num, unc, moneyInput, flash, sortBy, openModal, closeModal, downloadCsv, venKey } from '../util.js?v=20261231-4';
+import { live, rentAmt } from '../cost.js?v=20261231-4';
+import { isHQ, isExec, execMode, allSites, mySites, siteName, memberByUserId, man } from '../derive.js?v=20261231-4';
+import { loadSubs, createSubContract, uploadSubFile, addSubChange, insertRow, updateRow, getSignedUrl } from '../data.js?v=20261231-4';
+import { BUCKET } from '../config.js?v=20261231-4';
+import { render, reloadNow } from '../shell.js?v=20261231-4';
+import { secHead, siteBarHTML } from './exec_common.js?v=20261231-4';
 
 const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const vatOf = n => Math.floor((n || 0) * 0.1);
@@ -103,7 +103,7 @@ export function viewSubs(tabs, embedded) {
 }
 
 function viewSubsHq(tabs, embedded) {
-  // v=20261231-3 — 시제품(app.html v4.18) subSheetHTML 구조: sitebar(선택 현장) + 4 외주(협력업체)·도급계약 secHead + 표 + 거래처 명부
+  // v=20261231-4 — 시제품(app.html v4.18) subSheetHTML 구조: sitebar(선택 현장) + 4 외주(협력업체)·도급계약 secHead + 표 + 거래처 명부
   const ro = isExec();   // 대표 · 보기 전용 — 등록·변경·확정·지급·삭제 버튼을 숨긴다
   const st = S.sub, sites = allSites();
   if (!sites.length) return el('div', { class: 'card empty' }, '현장을 먼저 등록하면 외주 계약을 넣을 수 있습니다.');
@@ -214,17 +214,18 @@ export function openNewSubModal() {
     if (!reg && !window.confirm(vname + '은(는) 명부에 없는 업체입니다. 명부에 함께 등록하고 계약을 저장할까요?')) return;
     run(save, () => createSubContract({ company_id: S.company.id, site_id: f.site.value, vendor_name: vname, trade, start_date: f.start.value || null, end_date: f.end.value || null, amount, memo: f.memo.value.trim() }, st.file),
       vname + ' 외주 계약(' + won(amount) + ')을 등록했습니다.', () => { S.sub.form = { site: f.site.value }; S.sub.file = null; closeModal(); refreshSubs(); });
-  } }, '외주 계약 저장');
+  } }, '도급계약 등록');
   if (!sites.length) { flash('현장을 먼저 등록하면 외주 계약을 넣을 수 있습니다.', 'warn'); return; }
   const body = el('div', { class: 'col', id: 'sub-new', style: 'gap:10px' },
     el('div', { class: 'sub' }, siteName(F.site) + ' · 계약 → 기성 → 지급 (금액은 공급가액 기준, 부가세 별도)'),
     past.length ? el('label', { class: 'f', style: 'flex:none' }, '지난 계약 불러오기',
       el('select', { id: 'sub-from', onchange: e => fill(e.target.value) }, el('option', { value: '' }, '불러오지 않음'), past.map(c => el('option', { value: c.id, selected: c.id === F.from }, c.v.name + ' · ' + c.k.trade + ' · ' + siteName(c.k.site_id)))),
       el('div', { class: 'sub' }, from ? siteName(from.k.site_id) + ' 계약(' + won(from.amt) + ')에서 업체·공종·비고를 채웠습니다. 현장·기간·금액을 확인해 주세요.' : '업체·공종·비고를 채웁니다. 금액과 기간은 새로 적습니다.')) : null,
-    el('div', { class: 'row' }, el('label', { class: 'f' }, '현장', f.site), el('label', { class: 'f' }, '협력업체', f.vendor), el('label', { class: 'f', style: 'flex:2 1 220px' }, '공종 (계약 범위)', f.trade)),
-    el('div', { class: 'row', style: 'align-items:start' }, el('label', { class: 'f' }, '계약 시작일', f.start), el('label', { class: 'f' }, '계약 종료일', f.end), el('label', { class: 'f' }, '계약금액 (공급가액, 원)', f.amount, vatOut)),
-    el('div', { class: 'row', style: 'align-items:end' }, el('label', { class: 'f', style: 'flex:2 1 240px' }, '비고', f.memo),
+    el('div', { class: 'row' }, el('label', { class: 'f' }, '현장', f.site), el('label', { class: 'f' }, '업체명', f.vendor), el('label', { class: 'f', style: 'flex:2 1 220px' }, '공종 (계약 범위)', f.trade)),
+    el('div', { class: 'row', style: 'align-items:start' }, el('label', { class: 'f' }, '착공일', f.start), el('label', { class: 'f' }, '준공일', f.end), el('label', { class: 'f' }, '계약금액 (원, 공급가액)', f.amount, vatOut)),
+    el('div', { class: 'row', style: 'align-items:end' }, el('label', { class: 'f', style: 'flex:2 1 240px' }, '계약 메모', f.memo),
       el('div', { class: 'row', style: 'gap:8px;align-items:center' }, filePick('계약서 첨부', file => { st.file = file; nameEl.textContent = file.name; }), nameEl)),
+    el('div', { class: 'ksub' }, '등록하면 기성 탭의 외주 현황에 계약금액·기지급액·잔액이 생기고, 현장소장이 [본사에 기성 청구 요청]을 올릴 수 있습니다.'),
     el('div', { class: 'ksub' }, '계약서는 PDF·한글·워드·사진, 20MB까지. 비공개로 보관하며 본사와 대표만 열 수 있습니다.'));
   openModal('외주(협력업체) · 도급계약 등록', body, [el('button', { type: 'button', class: 'btn', id: 'sub-cancel', onclick: closeModal }, '취소'), save]);
   setTimeout(() => { const v = document.getElementById('sub-vendor'); if (v) v.focus(); }, 30);
@@ -304,21 +305,23 @@ export function openSub(id) {
       hq ? filePick('계약서 추가', (file, inp) => { flash('계약서를 올리는 중입니다…'); go(inp, () => uploadSubFile(k, file), '계약서를 보관했습니다.'); }) : null);
 
     // 변경계약
-    const chSec = el('section', null, h3('변경계약 이력 ' + c.changes.length + '건'),
+    const chSec = el('section', null, h3('변경계약 기록 ' + c.changes.length + '건'),
+      el('div', { class: 'sub' }, v.name + ' · 현재 계약금액 ' + won(c.amt) + '원'),
       c.changes.length ? table(['변경일', '변경 전', '변경 후', '증감', '사유', '처리'], c.changes.map(x => { const d = x.amount_after - x.amount_before; return el('tr', null, td(dshort(x.changed_on)), td(won(x.amount_before), 'n'), td(won(x.amount_after), 'n'), td((d >= 0 ? '+' : '') + num(d), 'n'), td(x.reason), td(whoName(x.created_by))); }), null, [1, 2, 3])
         : el('div', { class: 'sub' }, '변경계약 없음 (최초 계약금액 ' + won(c.amt) + ')'));
     if (hq) {
-      const x = { date: el('input', { type: 'date', value: today() }), after: moneyInput({ placeholder: '변경 후 공급가액' }), reason: el('input', { placeholder: '예: 설계변경 반영 (물량 증가)' }) };
-      chSec.append(el('div', { class: 'row', style: 'align-items:end;margin-top:8px' }, el('label', { class: 'f' }, '변경일', x.date), el('label', { class: 'f' }, '변경 후 계약금액 (원)', x.after), el('label', { class: 'f', style: 'flex:2 1 220px' }, '사유', x.reason),
+      const x = { date: el('input', { type: 'date', value: today() }), after: moneyInput({ placeholder: '변경 후 금액' }), reason: el('input', { placeholder: '예: 설계변경 반영' }) };
+      chSec.append(el('div', { class: 'row', style: 'align-items:end;margin-top:8px' }, el('label', { class: 'f' }, '변경일', x.date), el('label', { class: 'f' }, '변경 후 금액 (원)', x.after), el('label', { class: 'f', style: 'flex:2 1 220px' }, '변경 사유', x.reason),
+        el('button', { type: 'button', class: 'btn', onclick: () => { x.after.value = ''; x.reason.value = ''; } }, '취소'),
         el('button', { type: 'button', class: 'btn dark', onclick: ev => {
-          const after = unc(x.after.value); if (!after) { flash('변경 후 계약금액을 적어 주세요.', 'warn'); x.after.focus(); return; }
+          const after = unc(x.after.value); if (!after) { flash('변경 후 금액을 적어 주세요.', 'warn'); x.after.focus(); return; }
           if (after === c.amt) { flash('지금 계약금액과 같습니다.', 'warn'); return; }
           const reason = x.reason.value.trim(); if (!reason) { flash('변경 사유를 적어 주세요.', 'warn'); x.reason.focus(); return; }
           go(ev.target, () => addSubChange(id, c.amt, after, x.date.value || today(), reason), '변경계약을 반영했습니다. 계약금액 ' + won(c.amt) + ' → ' + won(after));
-        } }, '변경계약 반영')));
+        } }, '변경계약 저장')));
     }
 
-    // 기성 청구 · 확정 (v=20261231-3 — ①접수 '청구' → ②현장소장 검토·상신 '상신' → ③본사·대표 승인 '확정' / '반려')
+    // 기성 청구 · 확정 (v=20261231-4 — ①접수 '청구' → ②현장소장 검토·상신 '상신' → ③본사·대표 승인 '확정' / '반려')
     const clSec = el('section', null, h3('기성 청구 · 확정 (확정 누계 ' + won(c.conf) + ', 기성률 ' + c.rate + '%)'),
       c.claims.length ? table(['회차', '청구일', '청구액', '소장 검토 · 확정액', '상태', ''], c.claims.map(x => {
         const done = x.status === '확정', submitted = x.status === '상신', rejected = x.status === '반려';

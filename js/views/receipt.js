@@ -1,17 +1,17 @@
-// 경비·영수증 탭 (v=20261231-3)
-//   · 현장소장: 시제품 v4.18 「① 경비 등록 → ② 내가 올린 경비(공무 5분류 소계)」 (v=20261231-3 이식 유지)
+// 경비·영수증 탭 (v=20261231-4)
+//   · 현장소장: 시제품 v4.18 「① 경비 등록 → ② 내가 올린 경비(공무 5분류 소계)」 (v=20261231-4 이식 유지)
 //   · 본사(hq)·대표(보기 전용): 시제품 viewReceiptHq 구조 그대로 —
 //       sitebar + 「경비·영수증」 + jumpchips 3 +
 //       ① 소장 경비 확인 · 정산 (expense_receipts 확인 대기 카드: [정산 승인] / [금액 조정 · 사유 메모] / [수정 요청] / 영수증 보기)
 //       ② 영수증·거래명세서 자동입력 (receipt_docs: 사진 → 품목·단가 확인 → [문서 저장] → [실행예산에 반영] → 본사 승인)
 //       ③ 최근 경비·영수증 (기간·공무 분류·결제수단·검색 필터 · 공무 5분류 소계 · 세무 제출용 CSV · 증빙 철 인쇄)
-import { S } from '../state.js?v=20261231-3';
-import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl, setReceiptStatus, setReceiptDocStatus } from '../data.js?v=20261231-3';
-import { el, col, stat, table, td, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, downloadCsv, openModal, closeModal } from '../util.js?v=20261231-3';
-import { isHQ, isExec, mySites, siteById, siteName } from '../derive.js?v=20261231-3';
-import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS } from '../config.js?v=20261231-3';
-import { render, reloadNow } from '../shell.js?v=20261231-3';
-import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-3';
+import { S } from '../state.js?v=20261231-4';
+import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl, setReceiptStatus, setReceiptDocStatus } from '../data.js?v=20261231-4';
+import { el, col, stat, table, td, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, downloadCsv, openModal, closeModal } from '../util.js?v=20261231-4';
+import { isHQ, isExec, mySites, siteById, siteName } from '../derive.js?v=20261231-4';
+import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS } from '../config.js?v=20261231-4';
+import { render, reloadNow } from '../shell.js?v=20261231-4';
+import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-4';
 
 const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 const fg1 = n => (Math.round(n * 10) / 10).toFixed(1);
@@ -507,7 +507,7 @@ function blankForm() {
   return { doc_type: 'statement', target_cat: 'mat', title: '', supplier: '', doc_no: '', doc_date: today(), amount: 0, fields: {}, items: [{ name: '', spec: '', qty: 1, unit: '개', price: 0 }], photoFile: null, photoPreview: null };
 }
 
-/* ===================== v=20261231-3 — 시제품 v4.18 「경비·영수증」(현장소장) 이식 =====================
+/* ===================== v=20261231-4 — 시제품 v4.18 「경비·영수증」(현장소장) 이식 =====================
    · ① 경비 등록 — 결제수단 → 공무 5분류(노무·자재·장비·외주·현장경비)·사용처·금액 → 영수증 사진(필수)
    · ② 내가 올린 경비 — 본사 확인 상태 · 공급가/VAT/합계 3열 · 공무 5분류 소계
    · 저장은 기존 Supabase 경로 그대로(expense_receipts · Storage receipts) — uploadReceiptAndInsert() */

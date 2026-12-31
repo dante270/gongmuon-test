@@ -1,14 +1,14 @@
 // 일보 탭 (v2.1) — 퇴근 전 30초 컷: ① 현장 사진 여러 장(필수 · 최대 15장 · 사진별 한 줄 메모) → ② [어제 인원 그대로] 개인별 출역 명부 → ③ 장비 칩 + 오늘 금액 1칸 →
 //   ④ 오늘의 작업 내용(여러 줄 textarea, 엔터로 줄바꿈) → 제출. 개인별 원장(성명·직종·소속·공수·적용 일당·금액)은 100% 유지하고,
 //   당일 직종·일당 예외는 명부 기본을 바꾸지 않고 "오늘 하루만" 덮어쓴다 (최저임금 미달 저장 차단 — 2026년 10,320원/시).
-import { S } from '../state.js?v=20261231-3';
-import { saveDailyLog, uploadSitePhoto, getSignedUrl, updateSitePhotoCaption, deleteSitePhoto } from '../data.js?v=20261231-3';
-import { el, col, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal, DOW, fmtTime } from '../util.js?v=20261231-3';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, logTotals, rosterWorkers, siteKind, safetyManaged, sitePeriod, managersOfSite, receiptsOfLog, workerFee, siteDone, siteDoneDate } from '../derive.js?v=20261231-3';
-import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261231-3';
-import { render, ensureDailySite, reloadNow, goInput } from '../shell.js?v=20261231-3';
-import { openNewWorkerModal } from './contracts.js?v=20261231-3';
-import { openNewEquipModal } from './equip_contract.js?v=20261231-3';
+import { S } from '../state.js?v=20261231-4';
+import { saveDailyLog, uploadSitePhoto, getSignedUrl, updateSitePhotoCaption, deleteSitePhoto } from '../data.js?v=20261231-4';
+import { el, col, dshort, today, addD, won, num, fg, unc, moneyInput, flash, openModal, closeModal, DOW, fmtTime } from '../util.js?v=20261231-4';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate, logWorkersOf, logEquipmentOf, logTotals, rosterWorkers, siteKind, safetyManaged, sitePeriod, managersOfSite, receiptsOfLog, workerFee, siteDone, siteDoneDate } from '../derive.js?v=20261231-4';
+import { LOG_STATUS, WAGE_PRESETS, WAGE_REASONS, WAGE_QTY, minWageFor } from '../config.js?v=20261231-4';
+import { render, ensureDailySite, reloadNow, goInput } from '../shell.js?v=20261231-4';
+import { openNewWorkerModal } from './contracts.js?v=20261231-4';
+import { openNewEquipModal } from './equip_contract.js?v=20261231-4';
 
 // 시제품 v4.18: 현장 사진은 장수 제한 없이 여러 장(사진마다 공정 메모 1개).
 let photoSeq = 0;
@@ -144,7 +144,7 @@ export const isOverride = w => !!w.present && (w.job !== w.base_job || Number(w.
 /* ===================== 화면 ===================== */
 
 
-/* ===================== v=20261231-3 — 시제품 v4.18 현장일보 헬퍼 =====================
+/* ===================== v=20261231-4 — 시제품 v4.18 현장일보 헬퍼 =====================
    · sitebarNode: 상단 한 줄 칩 바(현장 선택/구분/공기/D-day/도급/날짜) — 현장소장 입력·오늘 현황·본사 목록 공용
    · dayDetailNode: 일보 한 건 상세(출역·장비·경비·작업·사진·이력)
    · sojangStatusNode: 「본사 확인 결과」 최근 5건 — 확정 전 [수정하기], 확정 건 수정 불가

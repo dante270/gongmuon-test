@@ -1,16 +1,16 @@
 // 명부·현장 관리 탭 — 현장 등록(Starter 한도 안내)·소장 초대/배정·근로자/장비 명부
-import { S } from '../state.js?v=20261231-3';
-import { sb, errorText } from '../client.js?v=20261231-3';
-import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-3';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261231-3';
-import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261231-3';
-import { createWorker, createEquipment, updateRow, updateFinance, saveSiteBudgets } from '../data.js?v=20261231-3';
-import { venIn } from './subcon.js?v=20261231-3';
-import { live } from '../cost.js?v=20261231-3';
-import { openEquipContractModal, openEquipContractEditor, equipContractsEntry, openNewEquipModal } from './equip_contract.js?v=20261231-3';
-import { openContractModal, laborContractsEntry, contractsSection } from './contracts.js?v=20261231-3';
-import { render, reloadNow } from '../shell.js?v=20261231-3';
-import { secHead, periodBadge, periodBar, siteBarHTML } from './exec_common.js?v=20261231-3';
+import { S } from '../state.js?v=20261231-4';
+import { sb, errorText } from '../client.js?v=20261231-4';
+import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal, addD, dayDiff } from '../util.js?v=20261231-4';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261231-4';
+import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261231-4';
+import { createWorker, createEquipment, updateRow, updateFinance, saveSiteBudgets } from '../data.js?v=20261231-4';
+import { venIn } from './subcon.js?v=20261231-4';
+import { live } from '../cost.js?v=20261231-4';
+import { openEquipContractModal, openEquipContractEditor, equipContractsEntry, openNewEquipModal } from './equip_contract.js?v=20261231-4';
+import { openContractModal, laborContractsEntry, contractsSection } from './contracts.js?v=20261231-4';
+import { render, reloadNow } from '../shell.js?v=20261231-4';
+import { secHead, periodBadge, periodBar, siteBarHTML } from './exec_common.js?v=20261231-4';
 
 export function viewMasters() {
   if (!isHQ() && !isExec() && S.masters.sub === 'sites') S.masters.sub = 'workers';
@@ -228,21 +228,33 @@ function openPrimeModal(s) {
   };
   const prev = el('div', { class: 'autoset', id: 'primePreview' });
   const plan = () => { const amt = Math.round(unc(f.amount.value)); return { amt, budget: { labor: Math.round(amt * 0.22), mat: Math.round(amt * 0.31), equip: Math.round(amt * 0.06), exp: Math.round(amt * 0.03), sub: Math.round(amt * 0.31) }, safety: Math.round(amt * 0.0148) }; };
+  const ddTxt = d => { const n = dayDiff(today(), d); return n === 0 ? 'D-DAY' : (n > 0 ? 'D-' + n : 'D+' + (-n)); };
   const draw = () => {
     const pl = plan(), kind = f.kind.value;
+    const cdate = f.cdate.value || today();
+    const keys = [
+      { label: '키스콘 건설공사대장 통보', date: addD(cdate, 30), basis: '건산법 §22⑥·시행령 §26① — 도급계약 체결일부터 30일 이내 건설산업종합정보망 통보' },
+      { label: '착공계 (착공신고서)', date: f.start.value || '', basis: '건축법 §21① — 공사 착수 전까지 허가권자(지자체) 신고' },
+    ];
     prev.replaceChildren(
-      el('div', { class: 'as-b' }, el('h4', null, '① 현장 기본정보 (자동 입력)'), el('p', null, (s.name || '') + ' · ' + (f.owner.value || '발주처')), el('span', null, '도급 ' + num(pl.amt) + '원(공급가) · 공사기간 ' + (f.start.value || '미입력') + ' ~ ' + (f.end.value || '미입력') + ' · ' + (f.addr.value || '주소 미입력') + ' · ' + f.method.value + ' · 계약일 ' + f.cdate.value + ' · 발주 구분 ' + kind + ' · 안전관리비 정산 관리 기본 ' + (kind === '관급' ? '적용' : '미적용'))),
-      el('div', { class: 'as-b' }, el('h4', null, '② 안전관리비 계상액 (자동 산출)'), el('p', null, num(pl.safety) + '원'), el('span', null, '도급금액 × 1.48% (시연 예시 요율)')),
-      el('div', { class: 'as-b' }, el('h4', null, '③ 실행예산 기준선 (자동 편성 · 수정 가능)'), el('span', null, '노무비 ' + num(pl.budget.labor) + '원 · 자재비 ' + num(pl.budget.mat) + '원 · 장비비 ' + num(pl.budget.equip) + '원 · 경비 ' + num(pl.budget.exp) + '원 · 외주비 ' + num(pl.budget.sub) + '원 — 노무 22% · 자재 31% · 장비 6% · 경비 3% · 외주 31% 자동 편성 → 등록 후 [실행예산 편성·수정]에서 조정')));
+      el('div', { class: 'as-b' }, el('h4', null, '① 현장 기본정보 (자동 입력)'), el('p', null, (s.name || '') + ' · ' + (f.owner.value || '발주처')),
+        el('span', null, '도급 ' + won(pl.amt) + '(공급가) · 공사기간 ' + (f.start.value || '미입력') + ' ~ ' + (f.end.value || '미입력') + ' · ' + (f.addr.value || '주소 미입력'), el('br'), f.method.value + ' · 계약일 ' + cdate, el('br'), '발주 구분 ', el('b', null, kind), ' · 안전관리비 정산 관리 기본 ', el('b', null, kind === '관급' ? '적용' : '미적용'), ' (산업안전보건법 §72 총공사금액 2,000만 원 이상 안내)')),
+      el('div', { class: 'as-b' }, el('h4', null, '② 키스콘·착공계 법정기한 D-day (자동 계산)'),
+        el('div', { class: 'ddchips' }, keys.map(k => el('span', { class: 'dday ' + (k.date && dayDiff(today(), k.date) <= 14 ? 'warn' : '') }, el('b', null, k.label), ' ' + k.date + ' · ' + ddTxt(k.date)))),
+        el('span', null, keys.map((k, i) => [i ? el('br') : null, k.label + ': ' + k.basis]))),
+      el('div', { class: 'as-b' }, el('h4', null, '③ 안전관리비 계상액 (자동 산출)'), el('p', null, won(pl.safety)), el('span', null, '도급금액 × 1.5% (시연 예시 요율)')),
+      el('div', { class: 'as-b' }, el('h4', null, '④ 실행예산 기준선 (자동 편성 · 수정 가능)'), el('span', null, '노무비 ' + won(pl.budget.labor) + ' · 자재비 ' + won(pl.budget.mat) + ' · 장비비 ' + won(pl.budget.equip) + ' · 경비 ' + won(pl.budget.exp) + ' · 외주비 ' + won(pl.budget.sub), el('br'), '노무 22% · 자재 31% · 장비 6% · 경비 3% · 외주 31% 자동 편성 → 등록 후 [실행예산 편성·수정]에서 조정')));
   };
   [f.amount, f.kind, f.start, f.end, f.owner, f.addr, f.method, f.cdate].forEach(i => { i.addEventListener('input', draw); i.addEventListener('change', draw); });
   draw();
-  openModal('+ 원도급계약서 등록 (자동 세팅) — ' + s.name, el('div', { class: 'col', id: 'prime-modal', style: 'gap:10px' },
-    el('div', { class: 'sub' }, '원도급 계약서의 금액·기간·주소를 넣으면 현장 기본정보와 안전관리비 계상액, 실행예산 기준선이 자동으로 편성됩니다. 계약서 사본은 보관함(오프라인)에서 관리합니다.'),
+  openModal('원도급계약서 등록 자동 세팅 — ' + s.name, el('div', { class: 'col', id: 'prime-modal', style: 'gap:10px' },
+    el('div', { class: 'sub' }, '예시 원도급계약서 확인 → 등록하면 ① 현장 기본정보 ② 키스콘·착공계 법정기한 D-day ③ 안전관리비 계상액 ④ 실행예산 기준선이 한 번에 세팅됩니다'),
     el('div', { class: 'row' }, el('label', { class: 'f' }, '계약서명', f.doc), el('label', { class: 'f' }, '발주처', f.owner), el('label', { class: 'f' }, '계약일', f.cdate)),
     el('div', { class: 'row' }, el('label', { class: 'f' }, '도급금액 (원)', f.amount), el('label', { class: 'f' }, '착공일', f.start), el('label', { class: 'f' }, '준공일', f.end), el('label', { class: 'f' }, '발주 구분', f.kind)),
+    el('div', { class: 'ksub', id: 'pmKindNote' }, '관급 → 안전관리비 정산 관리 적용 기본 · 민간 → 미적용 기본 (산업안전보건법 제72조 — 총공사금액 2,000만 원 이상 공사는 안전관리비 계상·정산 안내).'),
     el('div', { class: 'row' }, el('label', { class: 'f', style: 'flex:2 1 240px' }, '공사현장 주소', f.addr), el('label', { class: 'f', style: 'flex:2 1 240px' }, '계약 방식', f.method)),
-    prev),
+    prev,
+    el('div', { class: 'ksub' }, '등록하면 새 현장으로 전환되고 「현장 · 원도급 등록」에 원도급계약서·법정기한 D-day가 표시됩니다. 실행예산은 등록 후 [실행예산 편성·수정]에서 조정합니다.')),
     [el('button', { type: 'button', class: 'btn', onclick: closeModal }, '취소'),
       el('button', { type: 'button', class: 'btn pri', id: 'prime-save', onclick: async ev => {
         const amt = Math.round(unc(f.amount.value));
@@ -258,7 +270,7 @@ function openPrimeModal(s) {
         ev.target.disabled = false;
         if (!r3.ok) { flash('실행예산 편성에 실패했습니다: ' + r3.message, 'bad'); return; }
         closeModal(); flash(s.name + ' 원도급계약서 자동 세팅을 반영했습니다 — 도급 ' + num(amt) + '원 · 실행예산 ' + num(pl.budget.labor + pl.budget.mat + pl.budget.equip + pl.budget.exp + pl.budget.sub) + '원 편성 · 안전관리비 계상 ' + num(pl.safety) + '원.'); await reloadNow();
-      } }, '자동 세팅 적용')]);
+      } }, '등록하고 자동 세팅 적용')]);
 }
 
 /* ---------- 현장 삭제 — 2단계 확인 모달 (오클릭 방지) : 현장명을 정확히 입력해야 [영구 삭제] 활성화 ---------- */
@@ -353,7 +365,7 @@ export function viewSites() {
     periodPanel, policyBox(s), kvgrid,
     el('div', { class: 'ksub', style: 'margin-top:10px;font-weight:800;color:var(--ink)' }, '소장 배정 — 누르면 이 현장 담당으로 배정/해제'),
     el('div', { class: 'row', style: 'margin-top:6px' }, ...(mgrBtns.length ? mgrBtns : [el('span', { class: 'ksub' }, '등록된 현장소장 구성원이 없습니다. 아래 구성원 추가에서 현장소장을 먼저 추가하세요.')])),
-    // v=20261231-3 — 사용자 확정: [공종·비중 설정] 버튼·비율 설명줄 삭제 (실행예산 편성·수정과 다른 기능이라 화면에서 제거) · 현장 삭제는 2단계 확인 모달
+    // v=20261231-4 — 사용자 확정: [공종·비중 설정] 버튼·비율 설명줄 삭제 (실행예산 편성·수정과 다른 기능이라 화면에서 제거) · 현장 삭제는 2단계 확인 모달
     ro ? null : el('div', { class: 'row', style: 'margin-top:10px;gap:6px' },
       el('button', { type: 'button', class: 'btn sm bad', id: 'btn-site-del', onclick: () => openSiteDeleteModal(s) }, '현장 삭제'))));
 
@@ -420,7 +432,7 @@ export function viewEquipment() {
     usedIds.add(le.equipment_id);
     usedCnt.set(le.equipment_id, (usedCnt.get(le.equipment_id) || 0) + 1);
   }
-  // v=20261231-3 — 계약서 서명 보관용으로 monthly_rate 0 인 rentals 행이 생길 수 있다 → 월대 계약은 monthly_rate>0 인 행만 센다
+  // v=20261231-4 — 계약서 서명 보관용으로 monthly_rate 0 인 rentals 행이 생길 수 있다 → 월대 계약은 monthly_rate>0 인 행만 센다
   const rentRows = (S.data.rentals || []).filter(r => live(r) && r.site_id === listSite && r.equipment_id && Number(r.monthly_rate) > 0);
   const rentIds = new Set(rentRows.map(r => r.equipment_id));
   const activeRentOf = qid => rentRows.filter(r => r.equipment_id === qid && r.start_date <= today() && (!r.end_date || r.end_date >= today())).sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)))[0] || null;
