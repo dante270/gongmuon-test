@@ -1,13 +1,13 @@
 // 서류 탭 (v2.1) — 근로기준법 §17 월별 근로계약서 · 당일 단가 변경 확인서 · §48 임금명세서 · 신고기한(10/15/말일)·8일 룰 ·
 //   현장 사진대지(자동) · 제출용 서류 4묶음(안전관리비 5종/4종 · 출역·노무비 · 법정서류 · 대관) 미리보기/인쇄
-import { S } from '../state.js?v=20261231-4';
-import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261231-4';
-import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, mlabel, flash, openModal, closeModal } from '../util.js?v=20261231-4';
-import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged, isLegacyExemptContract, isLegacyExempt, siteLaborRoster } from '../derive.js?v=20261231-4';
-import { minWageFor } from '../config.js?v=20261231-4';
-import { render, reloadNow, setTab } from '../shell.js?v=20261231-4';
-import { secHead, siteBarHTML } from './exec_common.js?v=20261231-4';
-import { contractDocHTML, termsOf } from './labor_docs.js?v=20261231-4';
+import { S } from '../state.js?v=20261231-7';
+import { getSignedUrl, serveWageConfirm } from '../data.js?v=20261231-7';
+import { el, col, stat, table, td, dlabel, dshort, today, nextMonth, monthEnd, pad, won, num, fg, mlabel, flash, openModal, closeModal } from '../util.js?v=20261231-7';
+import { isHQ, isExec, mySites, siteById, rosterWorkers, safeMissing, safeUsedAmount, safetyManaged, isLegacyExemptContract, isLegacyExempt, siteLaborRoster } from '../derive.js?v=20261231-7';
+import { minWageFor } from '../config.js?v=20261231-7';
+import { render, reloadNow, setTab } from '../shell.js?v=20261231-7';
+import { secHead, siteBarHTML } from './exec_common.js?v=20261231-7';
+import { contractDocHTML, termsOf } from './labor_docs.js?v=20261231-7';
 
 // 이름 목록은 이름이 많은 회사(수십~수백 명)에서도 칩이 화면을 넘치지 않게 앞 5명까지만 적는다
 const names5 = list => list.slice(0, 5).join(', ') + (list.length > 5 ? ' 외 ' + (list.length - 5) + '명' : '');

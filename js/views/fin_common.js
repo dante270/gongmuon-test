@@ -1,14 +1,14 @@
 // 현장 원가 · 기성 · 외주 · 추가공사 공통 컴포넌트 (시제품 app.html v4.18 이식, v=20261231-4)
 //   · 대표 「원가·기성」(js/views/money.js — 조회 전용) 과 본사 「기성·외주·추가공사」(js/views/bill.js — 편성·승인·지급·등록) 가 같은 골격을 쓴다.
 //   · finKpis / vatRule / finRows / subkFlow / subkTable / chgSection / openBudgetModal / openChgModal
-import { S } from '../state.js?v=20261231-4';
-import { el, dlabel, dshort, num, today, vatOf, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-4';
-import { updateRow, insertRow, getSignedUrl, uploadExtraFile, saveSiteBudgets, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261231-4';
-import { BUCKET } from '../config.js?v=20261231-4';
-import { extraOf } from '../cost.js?v=20261231-4';
-import { siteName } from '../derive.js?v=20261231-4';
-import { secHead } from './exec_common.js?v=20261231-4';
-import { render, reloadNow } from '../shell.js?v=20261231-4';
+import { S } from '../state.js?v=20261231-7';
+import { el, dlabel, dshort, num, today, vatOf, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-7';
+import { updateRow, insertRow, getSignedUrl, uploadExtraFile, saveSiteBudgets, insertBudgetItem, deleteBudgetItem } from '../data.js?v=20261231-7';
+import { BUCKET } from '../config.js?v=20261231-7';
+import { extraOf } from '../cost.js?v=20261231-7';
+import { siteName } from '../derive.js?v=20261231-7';
+import { secHead } from './exec_common.js?v=20261231-7';
+import { render, reloadNow } from '../shell.js?v=20261231-7';
 
 const N = v => Number(v) || 0;
 export const f1 = n => (Math.round((n || 0) * 10) / 10).toFixed(1);

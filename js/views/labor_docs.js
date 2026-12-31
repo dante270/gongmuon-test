@@ -4,14 +4,14 @@
 //     + PNG 저장 / 이미지 공유 / 카톡·문자 복사 / 문자(sms:) / 공유하기 / 인쇄·PDF — openLaborDoc
 //   · 서류>1 [월별 근로계약서 미리보기] 도 같은 contractDocHTML 전문을 그대로 쓴다(docs.js).
 //   · 새 DB 컬럼(terms·owner_sig_path·sig_at·dist)이 아직 없어도 기존 JSONB 컬럼 안에 접어 넣어 저장한다(data.js).
-import { S } from '../state.js?v=20261231-4';
-import { el, dshort, today, won, num, unc, moneyInput, flash, openModal, closeModal, mfull, mlabel, monthEnd } from '../util.js?v=20261231-4';
-import { isExec, siteById, siteName, workerById, signedContractOf } from '../derive.js?v=20261231-4';
-import { minWageFor, WORKER_PAY_TYPES, BUCKET } from '../config.js?v=20261231-4';
-import { getSignedUrl, uploadSigPng, insertLaborContractV2, updateLaborContractV2, createWorker, updateRow } from '../data.js?v=20261231-4';
-import { render, reloadNow } from '../shell.js?v=20261231-4';
-import { sb } from '../client.js?v=20261231-4';
-import { makePad, sigViewBox, distSection, fmtNow } from './sign_dist.js?v=20261231-4';
+import { S } from '../state.js?v=20261231-7';
+import { el, dshort, today, won, num, unc, moneyInput, flash, openModal, closeModal, mfull, mlabel, monthEnd } from '../util.js?v=20261231-7';
+import { isExec, siteById, siteName, workerById, signedContractOf } from '../derive.js?v=20261231-7';
+import { minWageFor, WORKER_PAY_TYPES, BUCKET } from '../config.js?v=20261231-7';
+import { getSignedUrl, uploadSigPng, insertLaborContractV2, updateLaborContractV2, createWorker, updateRow } from '../data.js?v=20261231-7';
+import { render, reloadNow } from '../shell.js?v=20261231-7';
+import { sb } from '../client.js?v=20261231-7';
+import { makePad, sigViewBox, distSection, fmtNow } from './sign_dist.js?v=20261231-7';
 
 const co = () => S.company || {};
 const fH = n => String(Math.round((n || 0) * 10) / 10);

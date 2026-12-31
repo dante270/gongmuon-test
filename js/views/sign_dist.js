@@ -1,6 +1,6 @@
 // v=20261231-4 — 시제품(app.html v4.18) 전자 서명·날인 패드 · 배포(카톡·문자·공유·PNG) 공통 모듈
 //   근로계약서(사업주(갑)·근로자(을)) · 건설기계 임대차계약서(임차인(갑)·임대인(을))에서 함께 쓴다.
-import { el, flash } from '../util.js?v=20261231-4';
+import { el, flash } from '../util.js?v=20261231-7';
 
 export const fmtNow = () => {
   const d = new Date(), p = n => String(n).padStart(2, '0');

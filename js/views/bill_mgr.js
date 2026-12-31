@@ -7,13 +7,13 @@
 //   · 실제 DB 구조에 맞게 이식: 소장은 RLS 로 직접 못 읽는 표(sub_* · extra_works · site_budgets · site_finance)를
 //     RPC my_bill_board() 로 받는다(S.data.board). 함수가 아직 없으면(board == null) 현장 기록 기준 숫자만 보여 주고 안내를 띄운다.
 //   · 대표(exec)의 「현장소장」 보기 모드에서는 전체 자료(S.data)에서 같은 모양을 만들어 보기 전용으로 보여 준다.
-import { S } from '../state.js?v=20261231-4';
-import { el, stat, td, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-4';
-import { isExec, siteName } from '../derive.js?v=20261231-4';
-import { BUDGET_CATS, BUCKET } from '../config.js?v=20261231-4';
-import { siteCost } from '../cost.js?v=20261231-4';
-import { mgrClaimCreate, mgrClaimSubmit, mgrExtraCreate, uploadExtraFile, getSignedUrl } from '../data.js?v=20261231-4';
-import { reloadNow } from '../shell.js?v=20261231-4';
+import { S } from '../state.js?v=20261231-7';
+import { el, stat, td, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-7';
+import { isExec, siteName } from '../derive.js?v=20261231-7';
+import { BUDGET_CATS, BUCKET } from '../config.js?v=20261231-7';
+import { siteCost } from '../cost.js?v=20261231-7';
+import { mgrClaimCreate, mgrClaimSubmit, mgrExtraCreate, uploadExtraFile, getSignedUrl } from '../data.js?v=20261231-7';
+import { reloadNow } from '../shell.js?v=20261231-7';
 
 const vatOf = n => Math.floor((Number(n) || 0) * 0.1);
 const vat3 = s => { const x = Math.round(Number(s) || 0), v = vatOf(x); return { supply: x, vat: v, total: x + v }; };

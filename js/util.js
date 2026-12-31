@@ -87,13 +87,20 @@ export function setModalCloseHandler(fn) { modalCloseHandler = fn; }
 
 export function openModal(title, body, actions) {
   const m = $('modal');
+  // v=20261231-7 — 상단 헤더 [닫기] 제거 · 닫기 버튼은 푸터에만 둔다.
+  //   이미 푸터 actions 에 [취소]/[닫기] 버튼이 있으면 중복으로 넣지 않는다.
+  const list = Array.isArray(actions) ? actions.filter(Boolean) : [];
+  const hasClose = list.some(n => n && n.nodeType === 1 && /^(취소|닫기)$/.test(String(n.textContent || '').trim()));
+  const footerActions = hasClose ? list : [el('button', { type: 'button', class: 'btn', id: 'modal-close', onclick: closeModal }, '닫기'), ...list];
   m.replaceChildren(el('div', { class: 'mbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-    el('div', { class: 'row between noprint' }, el('h2', { style: 'margin:0' }, title), el('button', { type: 'button', class: 'btn', id: 'modal-close', onclick: closeModal }, '닫기')),
+    el('div', { class: 'row between noprint' }, el('h2', { style: 'margin:0' }, title)),
     body,
-    actions && actions.length ? el('div', { class: 'row noprint' }, actions) : null));
+    el('div', { class: 'row noprint' }, footerActions)));
   m.hidden = false;
+  m.scrollTop = 0;   // 닫은 모달의 스크롤 위치가 다음 모달에 남지 않게 한다(푸터 [닫기]로 닫은 뒤에도 새 모달은 맨 위부터).
+  // 헤더 [닫기]가 없어진 뒤에는 첫 버튼이 푸터(맨 아래)일 수 있어, focus 로 모달이 아래로 스크롤되지 않게 한다.
   const f = m.querySelector('button');
-  if (f) f.focus();
+  if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
 }
 
 export function closeModal() {

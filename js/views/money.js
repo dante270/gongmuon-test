@@ -1,14 +1,14 @@
 // 대표 '원가·기성' — 시제품(app.html v4.18) viewExecBill 구조 그대로 이식 (v=20261231-4 공통 컴포넌트 fin_common 사용)
 //   현장바(현장 선택 칩 · 관급/민간 · 착공~준공 · D-day · 공기 경과 · 도급액) + KPI 4칸 + ① 실행예산 대비표 ② 외주·도급·지급 ③ 추가공사·설계변경
 //   대표는 보기 전용 — 편성·수정·지급 버튼은 표시하지 않는다(조회 전용 칩).
-import { S } from '../state.js?v=20261231-4';
-import { el, col, num } from '../util.js?v=20261231-4';
-import { allSites, siteById, isExec } from '../derive.js?v=20261231-4';
-import { liveContracts } from './subcon.js?v=20261231-4';
-import { render } from '../shell.js?v=20261231-4';
-import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-4';
-import { budgetCalc } from './ceo.js?v=20261231-4';
-import { finKpis, finRows, subkFlow, subkTable, chgSection, f1 } from './fin_common.js?v=20261231-4';
+import { S } from '../state.js?v=20261231-7';
+import { el, col, num } from '../util.js?v=20261231-7';
+import { allSites, siteById, isExec } from '../derive.js?v=20261231-7';
+import { liveContracts } from './subcon.js?v=20261231-7';
+import { render } from '../shell.js?v=20261231-7';
+import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-7';
+import { budgetCalc } from './ceo.js?v=20261231-7';
+import { finKpis, finRows, subkFlow, subkTable, chgSection, f1 } from './fin_common.js?v=20261231-7';
 
 const N = v => Number(v) || 0;
 

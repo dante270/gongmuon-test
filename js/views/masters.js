@@ -1,16 +1,16 @@
 // 명부·현장 관리 탭 — 현장 등록(Starter 한도 안내)·소장 초대/배정·근로자/장비 명부
-import { S } from '../state.js?v=20261231-4';
-import { sb, errorText } from '../client.js?v=20261231-4';
-import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal, addD, dayDiff } from '../util.js?v=20261231-4';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261231-4';
-import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261231-4';
-import { createWorker, createEquipment, updateRow, updateFinance, saveSiteBudgets } from '../data.js?v=20261231-4';
-import { venIn } from './subcon.js?v=20261231-4';
-import { live } from '../cost.js?v=20261231-4';
-import { openEquipContractModal, openEquipContractEditor, equipContractsEntry, openNewEquipModal } from './equip_contract.js?v=20261231-4';
-import { openContractModal, laborContractsEntry, contractsSection } from './contracts.js?v=20261231-4';
-import { render, reloadNow } from '../shell.js?v=20261231-4';
-import { secHead, periodBadge, periodBar, siteBarHTML } from './exec_common.js?v=20261231-4';
+import { S } from '../state.js?v=20261231-7';
+import { sb, errorText } from '../client.js?v=20261231-7';
+import { el, col, table, td, chips, dlabel, dshort, today, won, num, fg, unc, moneyInput, flash, openModal, closeModal, addD, dayDiff } from '../util.js?v=20261231-7';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, memberById, managersOfSite, managerMembers, who, memberByUserId, wbsOf, siteKind, safetyManaged, siteDone, siteDoneDate, sitePeriod } from '../derive.js?v=20261231-7';
+import { PLAN_LABEL, SITE_STATUS, WORKER_PAY_TYPES, WBS_TPL, ORDER_KINDS, SITE_PHASES } from '../config.js?v=20261231-7';
+import { createWorker, createEquipment, updateRow, updateFinance, saveSiteBudgets } from '../data.js?v=20261231-7';
+import { venIn } from './subcon.js?v=20261231-7';
+import { live } from '../cost.js?v=20261231-7';
+import { openEquipContractModal, openEquipContractEditor, equipContractsEntry, openNewEquipModal } from './equip_contract.js?v=20261231-7';
+import { openContractModal, laborContractsEntry, contractsSection } from './contracts.js?v=20261231-7';
+import { render, reloadNow } from '../shell.js?v=20261231-7';
+import { secHead, periodBadge, periodBar, siteBarHTML } from './exec_common.js?v=20261231-7';
 
 export function viewMasters() {
   if (!isHQ() && !isExec() && S.masters.sub === 'sites') S.masters.sub = 'workers';

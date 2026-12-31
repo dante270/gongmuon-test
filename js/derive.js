@@ -1,8 +1,8 @@
 // 파생 값 · 계산 헬퍼 (전부 RLS로 내려온 S.data 기준)
-import { S } from './state.js?v=20261231-4';
-import { sortBy, today, dayDiff, dshort, monthEnd, prevMonth, workDays } from './util.js?v=20261231-4';
-import { safeDocsFor, WBS_TPL } from './config.js?v=20261231-4';
-import { live, monthCost, siteOutlook, CHG_DONE } from './cost.js?v=20261231-4';
+import { S } from './state.js?v=20261231-7';
+import { sortBy, today, dayDiff, dshort, monthEnd, prevMonth, workDays } from './util.js?v=20261231-7';
+import { safeDocsFor, WBS_TPL } from './config.js?v=20261231-7';
+import { live, monthCost, siteOutlook, CHG_DONE } from './cost.js?v=20261231-7';
 
 export const isHQ = () => !!(S.membership && S.membership.role === 'hq');
 export const isExec = () => !!(S.membership && S.membership.role === 'exec');   // 대표 · 보기 전용(읽기만)

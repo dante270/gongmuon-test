@@ -1,13 +1,13 @@
 // 일용근로자 근로계약서 — 근로기준법 §17(근로조건 명시·서면 교부)·§48(임금명세서)·§55(주휴일)·§56(연장·야간·휴일 가산)·§60(연차유급휴가)
 // 2026-12-22 법적 보완: 주휴·연차 명시 / 일당 임금 구성·계산방법 분리(통상시급·기본급·주휴수당·최저임금 자동판정) /
 //                     서명 후 사본 인쇄·PDF 저장 + 교부 일시 기록 / 4대보험·세금 공제 안내 / 사업주·근로자 필수 기재란
-import { S } from '../state.js?v=20261231-4';
-import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today, deliveryButtons } from '../util.js?v=20261231-4';
-import { mySites, siteById, siteName, logWorkersOf, roleLabel, isHQ, isExec, isLegacyExemptContract, signedContractOf, exemptionOf, isLegacyExempt, otherSiteSignedContract, siteLaborRoster, who } from '../derive.js?v=20261231-4';
-import { ratesFor, minWageFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET, WORKER_PAY_TYPES } from '../config.js?v=20261231-4';
-import { getSignedUrl, saveLaborContract, setContractDelivery, markLegacyExempt, clearLegacyExempt, createWorker } from '../data.js?v=20261231-4';
-import { render, reloadNow } from '../shell.js?v=20261231-4';
-import { openLaborDoc, openLaborForm } from './labor_docs.js?v=20261231-4';
+import { S } from '../state.js?v=20261231-7';
+import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today, deliveryButtons } from '../util.js?v=20261231-7';
+import { mySites, siteById, siteName, logWorkersOf, roleLabel, isHQ, isExec, isLegacyExemptContract, signedContractOf, exemptionOf, isLegacyExempt, otherSiteSignedContract, siteLaborRoster, who } from '../derive.js?v=20261231-7';
+import { ratesFor, minWageFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET, WORKER_PAY_TYPES } from '../config.js?v=20261231-7';
+import { getSignedUrl, saveLaborContract, setContractDelivery, markLegacyExempt, clearLegacyExempt, createWorker } from '../data.js?v=20261231-7';
+import { render, reloadNow } from '../shell.js?v=20261231-7';
+import { openLaborDoc, openLaborForm } from './labor_docs.js?v=20261231-7';
 
 // 현장 주소(취업의 장소 — 근로기준법 §17 필수 명시). DB·구버전 자료에서 addr/address 둘 다 대응.
 const siteAddrOf = s => String((s && (s.addr || s.address)) || '').trim();
