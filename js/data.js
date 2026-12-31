@@ -1,8 +1,8 @@
 // 데이터 액세스 — 모두 실제 Supabase Auth · PostgreSQL · Storage 를 사용합니다.
-import { sb, errorText } from './client.js?v=20261231-1';
-import { S, emptyData } from './state.js?v=20261231-1';
-import { BUCKET } from './config.js?v=20261231-1';
-import { safeFileName, today, nowStamp } from './util.js?v=20261231-1';
+import { sb, errorText } from './client.js?v=20261231-2';
+import { S, emptyData } from './state.js?v=20261231-2';
+import { BUCKET } from './config.js?v=20261231-2';
+import { safeFileName, today, nowStamp } from './util.js?v=20261231-2';
 
 /* ===================== 로그인 · 회사 ===================== */
 
@@ -110,7 +110,7 @@ export async function loadSubs(target = S.data) {
     const { data, error } = await sb.rpc('my_sub_summary');
     if (error) throw new Error(errorText(error));
     target.subSum = data || [];
-    await loadMgrBoard(target);   // v=20261231-1 — 현장소장 기성·외주·추가공사 보드 (함수 미적용이어도 앱은 멈추지 않는다)
+    await loadMgrBoard(target);   // v=20261231-2 — 현장소장 기성·외주·추가공사 보드 (함수 미적용이어도 앱은 멈추지 않는다)
     return;
   }
   const list = [['vendors', 'vendors'], ['subs', 'sub_contracts'], ['subChanges', 'sub_changes'], ['subClaims', 'sub_claims'], ['subPays', 'sub_payments'], ['subFiles', 'sub_files']];
@@ -642,7 +642,7 @@ export async function clearLegacyExempt({ workerId, siteId, month }) {
   return { ok: true };
 }
 
-/* ===================== v=20261231-1 — 현장소장 기성·외주·추가공사 보드 (RPC 초안: sql/20261230-8_mgr_bill.sql) ===================== */
+/* ===================== v=20261231-2 — 현장소장 기성·외주·추가공사 보드 (RPC 초안: sql/20261230-8_mgr_bill.sql) ===================== */
 
 // 소장은 RLS 로 sub_* · extra_works · site_budgets · site_finance 를 직접 못 읽는다 → 담당 현장 것만 서버(RPC)가 내려준다.
 // 함수가 아직 없어도(null·오류) 앱이 멈추지 않게 삼키고 S.data.board = null 로 둔다.
@@ -678,4 +678,98 @@ export async function uploadExtraFile({ companyId, siteId, kind, file }) {
   const up = await sb.storage.from(BUCKET.extra).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
   if (up.error) return { ok: false, message: '첨부 파일을 올리지 못했습니다: ' + errorText(up.error) };
   return { ok: true, path };
+}
+
+/* ===================== v=20261231-2 — v4.18 표준계약서 전자서명·배포 · 신규 컬럼 없을 때 폴백 =====================
+   · labor_contracts 새 컬럼: terms(근로조건 jsonb) · owner_sig_path · sig_at · dist(배포 이력)
+   · equipment_rentals 새 컬럼: lease_terms · lessee_sig_path · lessor_sig_path · sig_at · dist
+   · 아직 SQL(sync_v418.sql)을 적용하지 않아 컬럼이 없으면(42703/PGRST204) 기존 컬럼(JSONB) 안에 접어 넣어 저장한다. */
+export const isMissingColumnErr = err => {
+  const code = String((err && err.code) || '');
+  const msg = String((err && (err.message || err.details || err.hint)) || '');
+  return code === '42703' || code === 'PGRST204' || /column .* does not exist|Could not find the '.*' column/i.test(msg);
+};
+
+export async function uploadSigPng(companyId, siteId, key, month, dataUrl) {
+  const blob = await (await fetch(dataUrl)).blob();
+  const path = `${companyId}/${siteId}/contract_${key}_${month}_${Date.now()}.png`;
+  const up = await sb.storage.from(BUCKET.signatures).upload(path, blob, { contentType: 'image/png', upsert: false });
+  if (up.error) return { ok: false, message: errorText(up.error) };
+  return { ok: true, path };
+}
+
+// 근로계약서 등록(서명 전) — 서명 이미지는 선택. 새 컬럼(terms 등) 시도 후 없으면 기존 JSONB 에 접어 넣는다.
+export async function insertLaborContractV2(payload, extras = {}, sigDataUrl = null) {
+  let sigPath = payload.signature_path || null;
+  if (sigDataUrl) {
+    const up = await uploadSigPng(payload.company_id, payload.site_id, payload.worker_id || 'w', payload.contract_month, sigDataUrl);
+    if (!up.ok) return { ok: false, message: '서명 이미지를 저장하지 못했습니다: ' + up.message };
+    sigPath = up.path;
+  }
+  const base = { ...payload, signature_path: sigPath };
+  const ex = { terms: extras.terms || null, owner_sig_path: extras.owner_sig_path || null, sig_at: extras.sig_at || null, dist: extras.dist || null };
+  const tryInsert = row => sb.from('labor_contracts').insert(row).select('id');
+  let res = await tryInsert({ ...base, ...(ex.terms ? { terms: ex.terms } : {}), ...(ex.owner_sig_path ? { owner_sig_path: ex.owner_sig_path } : {}), ...(ex.sig_at ? { sig_at: ex.sig_at } : {}), ...(ex.dist ? { dist: ex.dist } : {}) });
+  if (res.error && isMissingColumnErr(res.error)) {
+    const wb = { ...(base.wage_breakdown || {}), ...(ex.terms ? { terms: ex.terms } : {}), ...(ex.sig_at ? { sig_at: ex.sig_at } : {}), ...(ex.dist ? { dist: ex.dist } : {}) };
+    const emp = { ...(base.employer || {}), ...(ex.owner_sig_path ? { owner_sig_path: ex.owner_sig_path } : {}) };
+    res = await tryInsert({ ...base, wage_breakdown: wb, employer: emp });
+  }
+  if (res.error && res.error.code === '23505') return { ok: false, message: '이 근로자는 이 현장·이 달의 계약서가 이미 있습니다. 목록의 [계약서보기]에서 확인해 주세요.' };
+  if (res.error) return { ok: false, message: '근로계약서를 저장하지 못했습니다: ' + errorText(res.error) };
+  if (!res.data || !res.data.length) return { ok: false, message: '권한이 없어 근로계약서를 저장하지 못했습니다.' };
+  try { await sb.from('labor_contract_exemptions').delete().eq('worker_id', payload.worker_id).eq('site_id', payload.site_id).eq('contract_month', payload.contract_month); } catch (e) { /* */ }
+  return { ok: true, id: res.data[0].id, path: sigPath };
+}
+
+// 근로계약서 수정(서명·배포·근로조건) — 새 컬럼 시도 후 없으면 기존 JSONB 로 폴백
+export async function updateLaborContractV2(contract, patch = {}, extras = {}) {
+  const base = { ...patch };
+  const ex = { terms: extras.terms, owner_sig_path: extras.owner_sig_path, sig_at: extras.sig_at, dist: extras.dist };
+  const row = { ...base };
+  if (ex.terms !== undefined) row.terms = ex.terms;
+  if (ex.owner_sig_path !== undefined) row.owner_sig_path = ex.owner_sig_path;
+  if (ex.sig_at !== undefined) row.sig_at = ex.sig_at;
+  if (ex.dist !== undefined) row.dist = ex.dist;
+  const run = p => sb.from('labor_contracts').update(p).eq('id', contract.id).select('id');
+  let res = await run(row);
+  if (res.error && isMissingColumnErr(res.error)) {
+    const wb = { ...(contract.wage_breakdown || {}), ...(base.wage_breakdown || {}) };
+    const emp = { ...(contract.employer || {}), ...(base.employer || {}) };
+    if (ex.terms !== undefined) wb.terms = ex.terms;
+    if (ex.sig_at !== undefined) wb.sig_at = ex.sig_at;
+    if (ex.dist !== undefined) wb.dist = ex.dist;
+    if (ex.owner_sig_path !== undefined) emp.owner_sig_path = ex.owner_sig_path;
+    const p2 = { ...base, wage_breakdown: wb, employer: emp };
+    delete p2.terms; delete p2.owner_sig_path; delete p2.sig_at; delete p2.dist;
+    res = await run(p2);
+  }
+  if (res.error) return { ok: false, message: errorText(res.error) };
+  if (!res.data || !res.data.length) return { ok: false, message: '권한이 없어 계약서를 저장하지 못했습니다.' };
+  return { ok: true };
+}
+
+// 장비 임대차계약 전자서명·조건·배포 — equipment_rentals 행에 저장 (새 컬럼 없으면 { saved:false, missing:true })
+export async function updateRentalLease(rentalId, row) {
+  let res = await sb.from('equipment_rentals').update(row).eq('id', rentalId).select('id');
+  if (res.error && isMissingColumnErr(res.error)) return { ok: false, missing: true, message: errorText(res.error) };
+  if (res.error) return { ok: false, message: errorText(res.error) };
+  if (!res.data || !res.data.length) return { ok: false, message: '권한이 없어 장비계약을 저장하지 못했습니다.' };
+  return { ok: true };
+}
+
+/* v=20261231-2 — 안전관리비 증빙 누락 보완: 빠진 증빙 파일만 더 올려 docs 를 합친다 */
+export async function addSafetyDocs(item, files) {
+  const uploaded = []; const docs = { ...(item.docs || {}) };
+  for (const [k, f] of Object.entries(files || {})) {
+    if (!f) continue;
+    const path = `${item.company_id}/${item.site_id}/${Date.now()}_${k}_${safeFileName(f.name)}`;
+    const up = await sb.storage.from(BUCKET.safety).upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+    if (up.error) { await removeObjects(BUCKET.safety, uploaded); return { ok: false, message: '증빙 파일 업로드에 실패했습니다(' + k + '): ' + errorText(up.error) }; }
+    uploaded.push(path); docs[k] = { file: f.name, path, at: today() };
+  }
+  const { data, error } = await sb.from('safety_items').update({ docs }).eq('id', item.id).select('id');
+  if (error) { await removeObjects(BUCKET.safety, uploaded); return { ok: false, message: '증빙을 저장하지 못했습니다: ' + errorText(error) }; }
+  if (!data || !data.length) return { ok: false, message: '권한이 없어 증빙을 저장하지 못했습니다.' };
+  return { ok: true };
 }

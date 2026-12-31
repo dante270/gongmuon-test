@@ -1,12 +1,12 @@
 // 계약 탭 — 계약 관리(본사·대표): ① 원도급 계약 ② 근로계약 ③ 장비계약 ④ 외주 도급계약
 //   현장소장: 「노무·장비 계약」 탭에서 ② 근로계약 ③ 장비계약만. 시트 전환은 상단 subnav(셸)가 S.sheet.contracts 를 바꾼다.
 //   (2026-12-30 사용자 확정: 명칭 고정 — 「근로계약」 / 「장비계약」)
-import { S } from '../state.js?v=20261231-1';
-import { el, col } from '../util.js?v=20261231-1';
-import { isHQ, isExec, allSites, mySites } from '../derive.js?v=20261231-1';
-import { viewSites, viewWorkers, viewEquipment } from './masters.js?v=20261231-1';
-import { viewSubs } from './subcon.js?v=20261231-1';
-import { rentCard } from './cost.js?v=20261231-1';
+import { S } from '../state.js?v=20261231-2';
+import { el, col } from '../util.js?v=20261231-2';
+import { isHQ, isExec, allSites, mySites } from '../derive.js?v=20261231-2';
+import { viewSites, viewWorkers, viewEquipment } from './masters.js?v=20261231-2';
+import { viewSubs } from './subcon.js?v=20261231-2';
+import { rentCard } from './cost.js?v=20261231-2';
 
 export function viewContractsTab() {
   // 현장소장(manager)은 배정 현장 기준으로 [근로계약]과 [장비계약]만 연다.

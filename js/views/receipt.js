@@ -2,12 +2,12 @@
 //   · 사진을 올리면 품목·수량·단가를 사용자가 눈으로 확인·입력한다 (자동 추출 OCR 은 아직 없음 — 지어내지 않는다).
 //   · [문서 저장] = 확인 중(review) → 사용자가 확인한 뒤 [실행예산에 반영] 을 눌러야만 집행에 들어간다 (무단 자동 반영 금지).
 //   · 반영은 서버 RPC(reflect_receipt_doc): 자재비 → materials, 외주비 → 외주 계약 + 확정 기성. 본사 승인은 확인 탭.
-import { S } from '../state.js?v=20261231-1';
-import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js?v=20261231-1';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js?v=20261231-1';
-import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate } from '../derive.js?v=20261231-1';
-import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js?v=20261231-1';
-import { render, reloadNow } from '../shell.js?v=20261231-1';
+import { S } from '../state.js?v=20261231-2';
+import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl } from '../data.js?v=20261231-2';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, dlabel as dl } from '../util.js?v=20261231-2';
+import { isHQ, isExec, mySites, siteById, siteName, logBySiteDate } from '../derive.js?v=20261231-2';
+import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS, EXP_CATS, EXP_PAYS } from '../config.js?v=20261231-2';
+import { render, reloadNow } from '../shell.js?v=20261231-2';
 
 const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 
@@ -267,7 +267,7 @@ function blankForm() {
 }
 
 
-/* ===================== v=20261231-1 — 시제품 v4.18 「경비·영수증」(현장소장) 이식 =====================
+/* ===================== v=20261231-2 — 시제품 v4.18 「경비·영수증」(현장소장) 이식 =====================
    · ① 경비 등록 — 결제수단 → 공무 5분류(노무·자재·장비·외주·현장경비)·사용처·금액 → 영수증 사진(필수)
    · ② 내가 올린 경비 — 본사 확인 상태 · 공급가/VAT/합계 3열 · 공무 5분류 소계
    · 저장은 기존 Supabase 경로 그대로(expense_receipts · Storage receipts) — uploadReceiptAndInsert() */

@@ -3,32 +3,32 @@
 //   소장(manager): 현장일보 | 경비·영수증 | 안전관리비 | 기성·외주·추가공사
 //   대표(exec, 보기 전용): 상단 보기 모드 스위치 [대표 | 본사 | 현장소장]
 //     · 대표(기본): 경영 현황 | 원가·기성 (2탭) · 본사: 본사 탭 7개 · 현장소장: 소장 탭 4개 — 모든 모드 읽기 전용(쓰기 버튼 숨김)
-import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261231-1';
-import { sb } from './client.js?v=20261231-1';
-import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261231-1';
-import { el, $, flash, today } from './util.js?v=20261231-1';
-import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261231-1';
-import { PLAN_LABEL } from './config.js?v=20261231-1';
-import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261231-1';
-import { viewCheck } from './views/check.js?v=20261231-1';
-import { viewCeo } from './views/ceo.js?v=20261231-1';
-import { viewDaily } from './views/daily.js?v=20261231-1';
-import { viewReceipt } from './views/receipt.js?v=20261231-1';
-import { viewBill } from './views/bill.js?v=20261231-1';
-import { viewDocs } from './views/docs.js?v=20261231-1';
-import { viewLabor } from './views/labor.js?v=20261231-1';
-import { viewGongmu } from './views/gongmu.js?v=20261231-1';
-import { viewReport } from './views/report.js?v=20261231-1';
-import { viewContractsTab } from './views/contracts_tab.js?v=20261231-1';
-import { viewMoney } from './views/money.js?v=20261231-1';
-import { viewLedger } from './views/ledger.js?v=20261231-1';
-import { viewSubs } from './views/subcon.js?v=20261231-1';
-import { viewCost } from './views/cost.js?v=20261231-1';
+import { S, emptyData, emptySub, emptyCost, emptyDaily, emptyReceipt, emptyBill, emptyDocs, emptySheets, emptyLedger, emptyDbSearch } from './state.js?v=20261231-2';
+import { sb } from './client.js?v=20261231-2';
+import { loadAll, fetchMemberships, fetchCompany } from './data.js?v=20261231-2';
+import { el, $, flash, today } from './util.js?v=20261231-2';
+import { isHQ, isExec, mySites, pendingLogCount, pendingDocCount, gongmuBadgeCount, roleLabel } from './derive.js?v=20261231-2';
+import { PLAN_LABEL } from './config.js?v=20261231-2';
+import { renderAuth, renderOnboarding, hideAuth, renderRecovery } from './views/auth.js?v=20261231-2';
+import { viewCheck } from './views/check.js?v=20261231-2';
+import { viewCeo } from './views/ceo.js?v=20261231-2';
+import { viewDaily } from './views/daily.js?v=20261231-2';
+import { viewReceipt } from './views/receipt.js?v=20261231-2';
+import { viewBill } from './views/bill.js?v=20261231-2';
+import { viewDocs } from './views/docs.js?v=20261231-2';
+import { viewLabor } from './views/labor.js?v=20261231-2';
+import { viewGongmu } from './views/gongmu.js?v=20261231-2';
+import { viewReport } from './views/report.js?v=20261231-2';
+import { viewContractsTab } from './views/contracts_tab.js?v=20261231-2';
+import { viewMoney } from './views/money.js?v=20261231-2';
+import { viewLedger } from './views/ledger.js?v=20261231-2';
+import { viewSubs } from './views/subcon.js?v=20261231-2';
+import { viewCost } from './views/cost.js?v=20261231-2';
 
 /* ===================== 역할별 탭 정의 ===================== */
 
 // 본사 탭 7개 — 대표(exec)는 상단 보기 모드 스위치 [본사]로 이 탭을 읽기 전용으로 연다
-// v=20261231-1 — 시제품 v4.15 탭 순서: '확인·마감'이 본사 첫 번째 탭 (기본 진입)
+// v=20261231-2 — 시제품 v4.15 탭 순서: '확인·마감'이 본사 첫 번째 탭 (기본 진입)
 const HQ_TABS = [
   ['check', '확인·마감', '확인'],
   ['contracts', '계약', '계약'],
@@ -44,7 +44,7 @@ export const ROLE_TABS = {
   hq: HQ_TABS,
   manager: [
     ['daily', '현장일보', '일보'],
-    ['contracts', '계약', '계약'],                 // v=20261231-1 · 시제품 v4.17: 현장일보와 경비·영수증 사이 '계약'(근로계약·장비계약) 탭
+    ['contracts', '계약', '계약'],                 // v=20261231-2 · 시제품 v4.17: 현장일보와 경비·영수증 사이 '계약'(근로계약·장비계약) 탭
     ['receipt', '경비·영수증', '영수증'],
     ['safety', '안전관리비', '안전비'],
     ['bill', '기성·외주·추가공사', '기성'],
@@ -70,9 +70,24 @@ export const tabSheets = t => {
   const role = myRole();
   if (t === 'contracts') return role === 'hq' ? CONTRACT_SHEETS : role === 'manager' ? CONTRACT_MGR_SHEETS : [];
   if (t === 'docs') return role === 'hq' ? DOC_SHEETS : [];
-  if (t === 'bill') return role === 'hq' ? BILL_HQ : [];   // v=20261231-1 — 현장소장(대표의 현장소장 보기 모드 포함)은 시트 없이 4섹션 화면 하나(viewBill → viewBillMgr)
+  if (t === 'bill') return role === 'hq' ? BILL_HQ : [];   // v=20261231-2 — 현장소장(대표의 현장소장 보기 모드 포함)은 시트 없이 4섹션 화면 하나(viewBill → viewBillMgr)
   return [];
 };
+
+// v=20261231-2 — 시제품(app.html v4.18) 탭 호버 드롭다운: 화면 안 섹션으로 바로가는 메뉴(경영 현황 · 원가·기성 · 확인·마감)
+export const TAB_JUMPS = {
+  ceo: [['sec-exec-sum', '전 현장 요약', 1], ['sec-exec-unpaid', '미지급금 처리 현황', 2], ['sec-exec-approve', '최종 승인 필요', 3], ['sec-exec-alert', '예산 초과 경보', 4]],
+  money: [['sec-budget', '실행예산 대비표', 1], ['sec-subk', '외주 · 도급 · 지급', 2], ['sec-chg', '추가공사 · 설계변경', 3]],
+  check: [['conf-pending', '확인 대기', 1], ['conf-alerts', '안전관리비 증빙 누락', 2], ['conf-done', '끝난 것 · 확정', 3]],
+  safety: [['sec-safety-table', '구매목록 및 영수증', 1], ['sec-safety-rec', '지급 및 사용현황', 2], ['sec-safety-fix', '누락보완', 3], ['sec-safety-print', '정산마감 · 제출서류 인쇄', 4]],
+};
+export const tabJumps = t => (roleTabs().some(x => x[0] === t) || (isHQ() && t === 'ceo')) ? (TAB_JUMPS[t] || []) : [];
+export function jumpSection(id) {
+  const t = document.getElementById(id); if (!t) return;
+  try { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { t.scrollIntoView(); }
+  for (const b of document.querySelectorAll('#tabs .tabdd button[data-jump]')) b.setAttribute('aria-current', String(b.dataset.jump === id));
+  for (const b of document.querySelectorAll('.jumpchips button')) b.setAttribute('aria-pressed', String(b.dataset.jump === id));
+}
 
 // 대표 보기 모드 전환 [대표 | 본사 | 현장소장]
 export function setExecMode(mode) {
@@ -112,6 +127,7 @@ function markDd() {
     const on = b.dataset.tab === S.tab && (S.sheet[b.dataset.tab] || '') === b.dataset.sheet;
     b.setAttribute('aria-current', String(on));
   }
+  for (const b of document.querySelectorAll('#tabs .tabdd button[data-jump]')) b.setAttribute('aria-current', String(b.dataset.tab === S.tab && b.dataset.jump === (S.lastJump || '')));
 }
 
 function buildNav() {
@@ -123,22 +139,25 @@ function buildNav() {
   const tabs = roleTabs();
   nav.hidden = tabs.length <= 1;
   nav.replaceChildren(...tabs.map(([k, long, short]) => {
-    const sheets = tabSheets(k);
+    const sheets = tabSheets(k), jumps = tabJumps(k);
+    const ddItems = sheets.length ? sheets.map(([v, label], i) => el('button', { type: 'button', role: 'menuitem', 'data-tab': k, 'data-sheet': v,
+      onclick: () => { closeAllDd(); setTab(k, v); } }, el('i', null, String(i + 1)), label))
+      : jumps.map(([v, label, n]) => el('button', { type: 'button', role: 'menuitem', 'data-tab': k, 'data-jump': v, 'data-jump-item': '1', 'aria-current': 'false',
+        onclick: () => { closeAllDd(); S.lastJump = v; if (S.tab !== k) { setTab(k); } requestAnimationFrame(() => jumpSection(v)); } }, el('i', null, String(n)), label));
     const btn = el('button', { type: 'button', class: 'tabbtn', role: 'tab', 'data-tab': k, 'aria-selected': 'false', 'aria-controls': 'view' },
       el('span', { class: 'tl' }, long), el('span', { class: 'ts' }, short),
       k === 'check' ? el('span', { class: 'badge', id: 'pendBadge', hidden: true }, '0') : null);
-    const item = el('div', { class: 'tabitem' + (sheets.length ? ' has-dd' : ''), 'data-k': k }, btn);
-    if (sheets.length) {
+    const item = el('div', { class: 'tabitem' + (ddItems.length ? ' has-dd' : ''), 'data-k': k }, btn);
+    if (ddItems.length) {
       btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
       item.append(el('div', { class: 'tabdd', role: 'menu', 'aria-label': long + ' 하위 메뉴' },
-        el('div', { class: 'tabdd-in' }, sheets.map(([v, label], i) => el('button', { type: 'button', role: 'menuitem', 'data-tab': k, 'data-sheet': v,
-          onclick: () => { closeAllDd(); setTab(k, v); } }, el('i', null, String(i + 1)), label)))));
+        el('div', { class: 'tabdd-in' }, ddItems)));
       item.addEventListener('mouseenter', () => { clearTimeout(ddTimer); openDd(item); });
       item.addEventListener('mouseleave', () => { clearTimeout(ddTimer); ddTimer = setTimeout(() => closeDd(item), 140); });
       item.addEventListener('focusin', () => { clearTimeout(ddTimer); openDd(item); });
       item.addEventListener('focusout', e => { if (!item.contains(e.relatedTarget)) closeDd(item); });
     }
-    btn.addEventListener('click', () => { closeAllDd(); setTab(k); });
+    btn.addEventListener('click', () => { closeAllDd(); S.lastJump = ''; setTab(k); });
     return item;
   }));
 }
@@ -208,7 +227,7 @@ function sheetNode() {
       return viewDocs();
     }
     case 'bill': {
-      if (myRole() !== 'hq') return viewBill();   // v=20261231-1 — 현장소장: 기성·외주·추가공사 4섹션 (① 예산대비표 ② 기성 청구 검토·상신 ③ 외주 계약 현황 ④ 추가공사·설계변경)
+      if (myRole() !== 'hq') return viewBill();   // v=20261231-2 — 현장소장: 기성·외주·추가공사 4섹션 (① 예산대비표 ② 기성 청구 검토·상신 ③ 외주 계약 현황 ④ 추가공사·설계변경)
       const sh = S.sheet.bill;
       if (sh === 'sub') return viewSubs(null, true);
       if (sh === 'cost') return viewCost(null);
@@ -401,7 +420,7 @@ export async function doLogout() {
   S.session = null; S.user = null; S.membership = null; S.company = null; S.ready = false; S.execMode = 'exec'; S.eqc = null; S.equipExtra = {};
   S.data = emptyData();
   S.signed = new Map();
-  S.tab = 'daily'; S.memo = {}; S.csite = ''; S.ceoM = '';
+  S.tab = 'daily'; S.memo = {}; S.csite = ''; S.ceoM = ''; S.money = { site: '' }; S.lastJump = '';
   S.daily = emptyDaily(); S.receipt = emptyReceipt(); S.bill = emptyBill(); S.docs = emptyDocs();
   S.labor = { month: today().slice(0, 7), site: '', cs: '', extra: {} };
   S.gongmu = { site: '', tab: 'safe' };

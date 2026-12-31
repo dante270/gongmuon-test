@@ -1,12 +1,13 @@
 // 일용근로자 근로계약서 — 근로기준법 §17(근로조건 명시·서면 교부)·§48(임금명세서)·§55(주휴일)·§56(연장·야간·휴일 가산)·§60(연차유급휴가)
 // 2026-12-22 법적 보완: 주휴·연차 명시 / 일당 임금 구성·계산방법 분리(통상시급·기본급·주휴수당·최저임금 자동판정) /
 //                     서명 후 사본 인쇄·PDF 저장 + 교부 일시 기록 / 4대보험·세금 공제 안내 / 사업주·근로자 필수 기재란
-import { S } from '../state.js?v=20261231-1';
-import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today, deliveryButtons } from '../util.js?v=20261231-1';
-import { mySites, siteById, siteName, logWorkersOf, roleLabel, isHQ, isExec, isLegacyExemptContract, signedContractOf, exemptionOf, isLegacyExempt, otherSiteSignedContract, siteLaborRoster, who } from '../derive.js?v=20261231-1';
-import { ratesFor, minWageFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET, WORKER_PAY_TYPES } from '../config.js?v=20261231-1';
-import { getSignedUrl, saveLaborContract, setContractDelivery, markLegacyExempt, clearLegacyExempt, createWorker } from '../data.js?v=20261231-1';
-import { render, reloadNow } from '../shell.js?v=20261231-1';
+import { S } from '../state.js?v=20261231-2';
+import { el, dshort, won, num, unc, moneyInput, flash, fmtTime, openModal, closeModal, mfull, mlabel, monthEnd, today, deliveryButtons } from '../util.js?v=20261231-2';
+import { mySites, siteById, siteName, logWorkersOf, roleLabel, isHQ, isExec, isLegacyExemptContract, signedContractOf, exemptionOf, isLegacyExempt, otherSiteSignedContract, siteLaborRoster, who } from '../derive.js?v=20261231-2';
+import { ratesFor, minWageFor, WORK_MULT, CONTRACT_TERMS_VERSION, BUCKET, WORKER_PAY_TYPES } from '../config.js?v=20261231-2';
+import { getSignedUrl, saveLaborContract, setContractDelivery, markLegacyExempt, clearLegacyExempt, createWorker } from '../data.js?v=20261231-2';
+import { render, reloadNow } from '../shell.js?v=20261231-2';
+import { openLaborDoc, openLaborForm } from './labor_docs.js?v=20261231-2';
 
 // 현장 주소(취업의 장소 — 근로기준법 §17 필수 명시). DB·구버전 자료에서 addr/address 둘 다 대응.
 const siteAddrOf = s => String((s && (s.addr || s.address)) || '').trim();
@@ -142,7 +143,14 @@ const txtBlock = lines => el('div', { class: 'tdtext' }, lines.map(t => el('div'
 
 /* ===================== 서명 전: 작성 모달 ===================== */
 
+// v=20261231-2 — 시제품 v4.18 이식: 3섹션 표준계약서 등록/수정 폼(openLaborForm) · 계약서보기 팝업(openLaborDoc)
 export function openContractModal(worker, month, siteId, existing, opts = {}) {
+  if (isExec()) return;
+  if (existing) return openLaborDoc(existing);
+  return openLaborForm({ siteId, month, worker, prefill: opts && opts.prefill });
+}
+
+function openContractModalOld(worker, month, siteId, existing, opts = {}) {
   if (existing) return openSignedContract(existing);
   const ro = isExec();
   const w = worker;
@@ -591,59 +599,7 @@ export function laborContractsEntry() {
 // v=20261230-7 — [+ 신규 등록·계약] 모달. opts.prefill(검색어: 이름 또는 전화번호) · opts.onCreated(created) — 현장일보 검색 결과 없음에서도 호출한다.
 export function openNewWorkerModal(siteId, month, opts = {}) {
   if (isExec()) return;
-  const site = siteById(siteId) || {};
-  const f = {
-    name: el('input', { id: 'nw-name', placeholder: '이름' }),
-    job: el('input', { id: 'nw-job', placeholder: '직종 (예: 철근공)' }),
-    pay_type: el('select', { id: 'nw-pay' }, WORKER_PAY_TYPES.map(v => el('option', { value: v }, v === '사무소' ? '사무소(인력사무소)' : v))),
-    org: el('input', { id: 'nw-org', placeholder: '소속(인력사무소·업체명, 직영이면 비움)' }),
-    wage: moneyInput({ id: 'nw-wage', placeholder: '일당 (예: 240,000)' }),
-    phone: el('input', { id: 'nw-phone', placeholder: '010-0000-0000', inputmode: 'tel' }),
-    birth: el('input', { id: 'nw-birth', type: 'date' }),
-  };
-  const pf = opts && opts.prefill ? String(opts.prefill).trim() : '';
-  if (pf) {
-    if (/^[0-9+\-\s()]{9,}$/.test(pf)) f.phone.value = pf;   // 검색어가 전화번호 모양이면 연락처에
-    else f.name.value = pf;                                  // 그 외에는 성명에 미리 채움
-  }
-  let busy = false;
-  const okBtn = el('button', { type: 'button', class: 'btn pri', id: 'nw-submit' }, '등록하고 계약서 작성');
-  okBtn.addEventListener('click', async () => {
-    if (busy) return;
-    const name = f.name.value.trim();
-    if (!name) { flash('근로자 이름을 입력해 주세요.', 'warn'); f.name.focus(); return; }
-    const payType = f.pay_type.value;
-    const payload = {
-      company_id: S.company.id, name, job: f.job.value.trim() || null, pay_type: payType,
-      org: payType === '직영' ? '직영' : (f.org.value.trim() || payType),
-      wage: Math.max(0, Math.round(unc(f.wage.value))),
-      phone: f.phone.value.trim() || null, birth: f.birth.value || null,
-      site_id: siteId || null,
-    };
-    if (!isHQ()) { payload.from_site = siteId; payload.from_by = who(); }
-    busy = true; okBtn.disabled = true; okBtn.textContent = '등록 중…';
-    const res = await createWorker(payload);
-    busy = false; okBtn.disabled = false; okBtn.textContent = '등록하고 계약서 작성';
-    if (!res.ok) { flash('근로자를 등록하지 못했습니다: ' + res.message, 'bad'); return; }
-    closeModal();
-    flash(name + ' 님을 회사 DB 근로자로 등록했습니다. 이어서 ' + (site.name || siteName(siteId)) + ' 근로계약서를 작성합니다.');
-    await reloadNow();
-    const created = (S.data.workers || []).find(w => w.id === res.id)
-      || Object.assign({ id: res.id || ('new-' + Date.now()), active: true, addr: null, bank: null, acct: null, holder: null }, payload);
-    if (typeof opts.onCreated === 'function') { try { opts.onCreated(created); } catch (e) { /* */ } }
-    openContractModal(created, month, siteId || created.site_id || '', null);
-  });
-  openModal('+ 신규 근로자 등록·계약 — ' + (site.name || siteName(siteId)) + ' · ' + mlabel(month),
-    el('div', { class: 'col', style: 'gap:8px', id: 'nw-modal' },
-      el('div', { class: 'sub' }, '기본정보를 입력해 등록하면 회사 DB에 자동 등록되고, 이어서 이 현장·이 달 근로계약서 작성 폼이 열립니다. 생년월일·주소·계좌 등 계약서에 필요한 나머지는 계약서 폼에서 채웁니다.'),
-      el('div', { class: 'ksub' }, '등록 현장: ' + (site.name || siteName(siteId)) + ' · 계약 월: ' + mlabel(month)),
-      el('div', { class: 'row' },
-        el('label', { class: 'f' }, '이름 *', f.name), el('label', { class: 'f' }, '직종', f.job), el('label', { class: 'f' }, '소속 구분', f.pay_type),
-        el('label', { class: 'f' }, '소속(사무소·업체명)', f.org)),
-      el('div', { class: 'row' },
-        el('label', { class: 'f' }, '기본 일당 (원)', f.wage), el('label', { class: 'f' }, '연락처', f.phone), el('label', { class: 'f' }, '생년월일', f.birth))),
-    [el('button', { type: 'button', class: 'btn', id: 'nw-cancel', onclick: closeModal }, '취소'), okBtn]);
-  setTimeout(() => f.name.focus(), 30);
+  return openLaborForm({ siteId, month, prefill: (opts && opts.prefill) || '' });
 }
 
 /* ===================== 계약 탭·노무비 집계 탭의 월별 근로계약서 목록 (하단)
@@ -694,7 +650,7 @@ export function contractsSection() {
         ? [el('span', { class: 'chip ok', 'data-sigchip': w.id }, '서명·날인 완료'), sigAt ? el('div', { class: 'ksub sigat', 'data-sigat': w.id }, sigAt) : null]
         : el('span', { class: 'chip warn' }, '미서명')),
       el('td', null, el('button', { type: 'button', class: 'btn sm', id: 'lc-view-' + (w.id || w.name), 'data-lc-act': 'open', 'aria-label': w.name + ' 근로계약서 보기',
-        onclick: () => { if (c) openSignedContract(c); else if (!ro) openContractModal(w, month, cs, null); } }, '계약서보기')));
+        onclick: () => { if (c) openLaborDoc(c); else if (!ro) openLaborForm({ siteId: cs, month, worker: w }); } }, '계약서보기')));
   });
 
   return el('section', { class: 'card regsec', id: 'reg-labor' },

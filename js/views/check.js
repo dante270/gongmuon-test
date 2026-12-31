@@ -1,115 +1,30 @@
-// 확인 탭 (v2.1) — 본사: 대표 요약(손실 방어 지표) + 2단 승인(일보 확정 · 영수증 문서 승인 · 당일 단가 변경 확인)
-//                         소장: 내 작성 현황 + 본사 수정 요청
-import { S } from '../state.js?v=20261231-1';
-import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus } from '../data.js?v=20261231-1';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261231-1';
-import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged, siteLaborRoster, signedContractOf, isLegacyExempt } from '../derive.js?v=20261231-1';
-import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261231-1';
-import { signedFile } from './media.js?v=20261231-1';
-import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261231-1';
+// 확인·마감 탭 — 본사(v=20261231-2 시제품 viewConfirm 구조 이식): sitebar + KPI 4칸 + ① 확인 대기 ② 안전관리비 증빙 누락 ③ 끝난 것(확정)
+//   · 대표 요약(손실 방어 3) 박스 · 이달 근로계약서 노란 배너 제거 (시제품 v4.18 일치)
+//   · 소장: 내 작성 현황 + 본사 수정 요청
+import { S } from '../state.js?v=20261231-2';
+import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus, updateRow } from '../data.js?v=20261231-2';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261231-2';
+import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261231-2';
+import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261231-2';
+import { signedFile } from './media.js?v=20261231-2';
+import { liveContracts } from './subcon.js?v=20261231-2';
+import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261231-2';
+import { secHead, siteBarHTML, jumpChips } from './exec_common.js?v=20261231-2';
+
+const N = v => Number(v) || 0;
 
 export function viewCheck() {
   const ro = isExec();   // 대표 · 보기 전용 — 확인·확정·수정 요청·승인·반려 버튼을 숨긴다
   const hqView = isHQ() || ro;
   const wrap = col();
   const sites = mySites();
-  if (S.csite && !sites.some(s => s.id === S.csite)) S.csite = '';
-  const vis = new Set(S.csite ? [S.csite] : sites.map(s => s.id));
-  const logs = S.data.dailyLogs.filter(l => vis.has(l.site_id)).slice().sort((a, b) => (a.log_date < b.log_date ? 1 : -1));
-  const pending = logs.filter(l => l.status === 'entered');
-  const returned = logs.filter(l => l.status === 'returned');
-  const confirmed = logs.filter(l => l.status === 'confirmed');
-  const docsAll = S.data.receiptDocs.filter(d => vis.has(d.site_id));
-  const docsWait = docsAll.filter(d => d.status === 'reflected');
-  const overrides = S.data.logWorkers.filter(w => w.is_wage_override && Number(w.work_qty) > 0 && S.data.dailyLogs.some(l => l.id === w.log_id && vis.has(l.site_id)));
-  const wageWait = overrides.filter(w => !w.confirm_served_at);
-  const thisMonth = today().slice(0, 7);
-  const confirmedMonth = confirmed.filter(l => String(l.log_date).startsWith(thisMonth)).length;
+  if (!sites.length) return el('div', { class: 'card empty' }, '등록된 현장이 없습니다.');
 
-  wrap.append(el('div', { class: 'row' },
-    el('div', { style: 'flex:1 1 100%; min-width:0' },
-      el('h1', { text: '확인·마감' }),
-      el('div', { class: 'sub', text: ro
-        ? '대표 보기 전용 — 소장이 올린 일보와 영수증 문서의 확인·확정 현황을 열람합니다. 확정·수정 요청·승인·반려는 본사 [확인·마감]에서 합니다.'
-        : isHQ()
-          ? '본사 경리의 일일 마감 — 소장이 올린 일보·경비 확인 · 안전관리비 증빙 누락 관리 · 외주 기성 요청 검토·승인. 확인 대기는 카드로, 끝난 것은 아래 한 줄로 접힙니다.'
-          : '맡은 현장의 작성 현황입니다. 본사가 확정하거나 수정 요청한 결과를 볼 수 있고, 수정 요청이 오면 [현장일보] 탭에서 고쳐 다시 올립니다.' })),
-    sites.length > 1 ? el('label', { class: 'f', style: 'flex:0 1 680px; max-width:100%' }, '현장',
-      el('select', { id: 'ck-site', onchange: e => { S.csite = e.target.value; render(); } },
-        el('option', { value: '' }, '전체 현장'),
-        sites.map(s => el('option', { value: s.id, selected: s.id === S.csite }, s.name)))) : null));
-
-  if (hqView) {
-    /* ---------- 대표 요약 · 손실 방어 지표 (실제 데이터) ---------- */
-    const missingItems = S.data.safetyItems.filter(x => vis.has(x.site_id) && safeMissing(x).length && safetyManaged(siteById(x.site_id)));
-    const cutRisk = missingItems.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-    const overDocs = docsAll.filter(d => d.status !== 'rejected' && Number(d.over_count) > 0);
-    const overAmt = overDocs.reduce((s, d) => s + (Number(d.over_amount) || 0), 0);
-    wrap.append(el('section', { class: 'card', id: 'ceo-summary' },
-      el('div', { class: 'row between' }, el('h2', { style: 'margin:0' }, '대표 요약 — 공무온을 써야 하는 이유 (손실 방어 3)'), el('span', { class: 'chip ok' }, '안 쓰면 손해 · 쓰면 이득')),
-      el('div', { class: 'ceo-mini csum3', style: 'margin-top:8px' },
-        el('div', null, el('span', null, '정산 컷트 방어'), el('b', { id: 'def-cut' }, won(cutRisk)), el('em', null, missingItems.length ? '안전관리비 증빙 누락 ' + missingItems.length + '건 → ' + won(cutRisk) + ' 컷트 위험' : '안전관리비 증빙 누락 0건 — 컷트 위험 없음')),
-        el('div', null, el('span', null, '실행예산 누수 차단'), el('b', { id: 'def-leak' }, '+' + won(overAmt)), el('em', null, overDocs.length ? '실행예산 단가 초과 ' + overDocs.length + '건 — 당일 경고로 차단' : '단가 초과 문서 없음')),
-        el('div', null, el('span', null, '공무직원 대체 절감 (기준)'), el('b', null, '3,401,000원/월'), el('em', null, '월 350만 원 → Standard 9.9만 원 (97.2% 절감)'))),
-      el('ul', { class: 'ceo-iss', style: 'margin-top:8px' },
-        el('li', { class: cutRisk ? 'bad' : 'good' }, cutRisk ? '안전관리비 증빙 누락 ' + missingItems.length + '건 — 그대로 제출하면 정산 컷트 위험 ' + won(cutRisk) + '. 서류 탭에서 보완하세요.' : '안전관리비 증빙 누락 없음 — 지금 제출해도 정산 컷트 위험이 없습니다.'),
-        el('li', { class: overAmt ? 'bad' : 'good' }, overAmt ? '실행예산 단가 초과 ' + overDocs.length + '건 · +' + won(overAmt) + ' — 반영 전 확인·승인이 필요합니다.' : '실행예산 단가 초과 문서가 없습니다.'),
-        el('li', { class: 'good' }, '누락·초과를 당일 막고, 개인별 출역 원장·근로계약·임금명세서·신고기한을 자동으로 이어 줍니다.'))));
-
-    wrap.append(el('div', { class: 'stats' },
-      stat('확인 대기', (pending.length + docsWait.length + wageWait.length) + '건'),
-      stat('이번 달 확정', confirmedMonth + '건'),
-      stat('예산 단가 초과 승인 대기', docsWait.filter(d => Number(d.over_count) > 0).length + '건'),
-      stat('당일 단가 변경 확인', wageWait.length + '건')));
-
-    /* ---------- 이달 근로계약서(§17) 현황 — (근로자 × 현장 × 월) 기준. 과거분 예외는 미서명 경고에서 제외하고 '예외 N건'으로 따로 표시 ---------- */
-    let ckTarget = 0, ckSigned = 0, ckExempt = 0;
-    for (const sid of [...vis]) {
-      const r = siteLaborRoster(sid, thisMonth);
-      ckTarget += r.length;
-      for (const w of r) { if (signedContractOf(w.id, sid, thisMonth)) ckSigned++; else if (isLegacyExempt(w.id, sid, thisMonth)) ckExempt++; }
-    }
-    const ckUnsigned = Math.max(0, ckTarget - ckSigned - ckExempt);
-    wrap.append(el('div', { class: 'note ' + (ckUnsigned ? 'warn' : 'ok'), id: 'ck-contract-note', style: 'display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center' },
-      el('b', null, '이달 근로계약서(§17) — '),
-      el('span', { id: 'ck-contract-sum' }, '대상 ' + ckTarget + '명 · 서명 ' + ckSigned + '명 · 미서명 ' + ckUnsigned + '명'),
-      ro ? null : el('button', { type: 'button', class: 'btn sm', id: 'ck-contract-go', onclick: () => { S.labor.month = thisMonth; S.labor.site = ''; setTab('contracts', 'labor'); } }, '근로계약서 관리')));
-
-    /* ---------- 확인 대기 일보 ---------- */
-    if (!pending.length) wrap.append(el('div', { class: 'card empty' }, '확인을 기다리는 일보가 없습니다.'));
-    for (const log of pending) wrap.append(logCard(log, true));
-    if (returned.length) {
-      wrap.append(el('h2', { text: '수정 요청 보낸 일보 (' + returned.length + '건) · 소장 재제출 대기', style: 'margin:10px 0 0' }));
-      for (const log of returned) wrap.append(logCard(log, false));
-    }
-
-    /* ---------- 영수증 문서 승인 대기 (반영 후) ---------- */
-    if (docsWait.length) {
-      wrap.append(el('h2', { text: '영수증·계약서 실행예산 반영 승인 (' + docsWait.length + '건)', style: 'margin:10px 0 0' }));
-      for (const d of docsWait) wrap.append(docCard(d));
-    }
-    const docsDone = docsAll.filter(d => d.status === 'approved' || d.status === 'rejected').slice(0, 5);
-    if (docsDone.length) {
-      wrap.append(el('h2', { text: '최근 처리한 문서 (' + docsDone.length + '건)', style: 'margin:10px 0 0' }));
-      for (const d of docsDone) wrap.append(docCard(d));
-    }
-
-    if (confirmed.length) {
-      wrap.append(el('h2', { text: '최근 확정 (' + confirmed.length + '건)', style: 'margin:10px 0 0' }));
-      for (const log of confirmed.slice(0, 4)) wrap.append(logCard(log, false));
-    }
-
-    /* ---------- 관리 화면 링크 ---------- */
-    wrap.append(el('section', { class: 'card', id: 'ck-links' },
-      el('h2', null, '관리 화면'),
-      el('div', { class: 'row', style: 'gap:8px;align-items:center' },
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('contracts') }, '계약 (현장·노무·장비·외주)'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => { S.sheet.bill = 'sub'; setTab('bill'); } }, ro ? '기성·외주·추가공사' : '기성·외주·추가공사 (지급 처리)'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('safety') }, '안전관리비'),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('docs', 'ledger') }, '경리 내보내기'),
-        ro ? null : el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('ceo') }, '대표 경영 현황 미리보기'))));
-  } else {
+  if (!hqView) {
     /* ---------- 소장: 내 작성 현황 ---------- */
+    const vis = new Set(sites.map(s => s.id));
+    const logs = S.data.dailyLogs.filter(l => vis.has(l.site_id)).slice().sort((a, b) => (a.log_date < b.log_date ? 1 : -1));
+    const returned = logs.filter(l => l.status === 'returned');
     if (returned.length) {
       wrap.append(el('section', { class: 'card' }, el('h2', { text: '본사 수정 요청 (' + returned.length + '건)' }),
         returned.map(log => el('div', { class: 'w' },
@@ -128,6 +43,7 @@ export function viewCheck() {
             td(el('span', { class: 'pill ' + log.status }, LOG_STATUS[log.status] || log.status)),
             td(t.headcount + '명 · ' + fg(t.gongsu) + '공수'), td(log.is_off ? '휴무' : (log.work ? el('span', { class: 'prewrap' }, log.work) : '—')));
         })) : el('div', { class: 'empty' }, '아직 작성한 일보가 없습니다. [일보] 탭에서 작성하세요.')));
+    const docsAll = S.data.receiptDocs.filter(d => vis.has(d.site_id));
     if (docsAll.length) {
       wrap.append(el('section', { class: 'card flat' },
         el('div', { class: 'hd' }, el('h2', { style: 'margin:0' }, '내가 올린 영수증·계약서 (' + docsAll.length + '건)')),
@@ -139,8 +55,137 @@ export function viewCheck() {
         el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('bill') }, '기성·외주·추가공사'),
         el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('safety') }, '안전관리비'),
         el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('receipt') }, '경비·영수증'))));
+    return wrap;
   }
+
+  /* ===================== 본사(대표 본사 보기 포함) — 시제품 viewConfirm ===================== */
+  if (!S.csite || !sites.some(s => s.id === S.csite)) S.csite = sites[0].id;
+  const sid = S.csite;
+  const site = siteById(sid) || {};
+  const siteLabel = siteName(sid).replace(' (예시)', '');
+  const sfManaged = safetyManaged(site);
+  const thisMonth = today().slice(0, 7);
+
+  const logs = S.data.dailyLogs.filter(l => l.site_id === sid).slice().sort((a, b) => (a.log_date < b.log_date ? 1 : -1));
+  const pending = logs.filter(l => l.status === 'entered');
+  const returned = logs.filter(l => l.status === 'returned');
+  const confirmed = logs.filter(l => l.status === 'confirmed');
+  const docsAll = S.data.receiptDocs.filter(d => d.site_id === sid);
+  const docsWait = docsAll.filter(d => d.status === 'reflected');
+  const overrides = S.data.logWorkers.filter(w => w.is_wage_override && N(w.work_qty) > 0 && logs.some(l => l.id === w.log_id));
+  const wageWait = overrides.filter(w => !w.confirm_served_at);
+  const claimsSent = [];
+  for (const c of liveContracts()) if (c.k.site_id === sid) for (const x of c.claims) if (x.status === '상신') claimsSent.push({ c, x });
+  const alerts = S.data.safetyItems.filter(x => x.site_id === sid && safeMissing(x).length && sfManaged);
+  const pendingN = pending.length + docsWait.length + wageWait.length + claimsSent.length;
+
+  const confM = confirmed.filter(l => String(l.log_date).startsWith(thisMonth));
+  const laborM = confM.reduce((s, l) => s + N(logTotals(l.id).labor), 0);
+
+  const head = el('div', null,
+    el('h1', null, '확인·마감'),
+    el('div', { class: 'sub' }, '본사 경리의 일일 마감 — 소장이 올린 ', el('b', null, '일보·경비 확인'), ' · ', el('b', null, '안전관리비 증빙'), ' 누락 관리 · ', el('b', null, '외주 기성 요청'), ' 검토·승인. 확인 대기는 카드로, 끝난 것은 아래 한 줄로 접힙니다.'),
+    el('div', { class: 'ksub', style: 'margin-top:2px' }, siteLabel + ' · ' + dlabel(today()) + ' 기준'));
+
+  const bar = siteBarHTML(sites, sid, id => { S.csite = id; render(); });
+  const stats = el('div', { class: 'stats k4', id: 'chk-kpis' },
+    el('div', { class: 'stat' + (pendingN ? ' hi' : '') }, el('span', null, '확인 대기'), el('b', { id: 'chk-pending' }, pendingN, el('small', null, '건'))),
+    el('div', { class: 'stat' }, el('span', null, '이번 달 확정 일보'), el('b', null, confM.length, el('small', null, '일')), el('em', null, siteLabel)),
+    el('div', { class: 'stat' }, el('span', null, '이번 달 노무비 (확정)'), el('b', { id: 'chk-labor' }, num(laborM), el('small', null, '원')), el('em', null, siteLabel)),
+    el('div', { class: 'stat' + (alerts.length ? ' hi' : '') }, el('span', null, '안전관리비 증빙 누락'), el('b', { id: 'chk-alerts' }, alerts.length, el('small', null, '건')), sfManaged ? null : el('em', null, '민간 · 미적용')));
+  const chips = jumpChips([['conf-pending', '확인 대기', 1], ['conf-alerts', '안전관리비 증빙 누락', 2], ['conf-done', '끝난 것·확정', 3]]);
+
+  /* 1 확인 대기 카드 목록 */
+  const pendCards = [];
+  for (const log of pending) pendCards.push(logCard(log, true));
+  for (const d of docsWait) pendCards.push(docCard(d));
+  for (const { c, x } of claimsSent) pendCards.push(claimCard(c, x));
+  for (const w of wageWait) {
+    const l = logs.find(z => z.id === w.log_id) || {};
+    pendCards.push(el('section', { class: 'pend hot', 'data-wage-wait': w.id },
+      el('div', { class: 'pend-top' }, el('span', { class: 'pend-title' }, '당일 단가 변경 확인서 · ' + (w.name || '근로자')), el('span', { class: 'chip warn' }, '확인 대기'), el('span', { class: 'ksub' }, siteLabel + ' · ' + dlabel(l.log_date || '') + ' · ' + (w.job || '') + ' ' + won(w.wage))),
+      el('div', { class: 'pend-nums' }, el('span', null, '명부 기본 ', el('b', null, (w.base_job || '—') + ' ' + num(w.base_wage) + '원')), el('span', null, '오늘 적용 ', el('b', null, (w.job || '') + ' ' + num(w.wage) + '원')), el('span', null, '공수 ', el('b', null, fg(w.work_qty))), w.wage_reason ? el('span', null, '사유 ', el('b', null, w.wage_reason)) : null),
+      el('div', { class: 'ksub' }, '현장일보 확정 시 교부 확인 처리로 이어집니다.')));
+  }
+  const pendHTML = pendCards.length ? pendCards : [el('div', { class: 'empty', id: 'pend-empty' }, siteLabel + ' 확인할 항목이 없습니다 — 새 일보·경비·기성 상신이 올라오면 여기에 카드로 쌓입니다.')];
+
+  /* 2 안전관리비 증빙 누락 */
+  const alertCards = alerts.map(x => {
+    const miss = safeMissing(x);
+    return el('section', { class: 'pend', 'data-alert': x.id },
+      el('div', { class: 'pend-top' }, el('span', { class: 'pend-title' }, '안전관리비 증빙 누락 ' + miss.length + '건 · ' + (x.name || x.cat || '')), el('span', { class: 'chip bad' }, '정산 컷트 위험 ' + won(x.amount)), el('span', { class: 'ksub' }, siteLabel + ' · ' + dlabel(x.spent_date || '') + ' · ' + (x.vendor || ''))),
+      el('div', { class: 'ksub' }, '누락: ' + miss.join(' · ')),
+      ro ? null : el('div', { class: 'pend-actions' }, el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('safety') }, '증빙 보완 바로가기')));
+  });
+  const alertBody = sfManaged
+    ? (alertCards.length ? alertCards : [el('div', { class: 'note ok' }, siteLabel + ' 안전관리비 증빙 누락이 없습니다.')])
+    : [el('div', { class: 'note', id: 'conf-safety-off' }, el('b', null, '민간 현장 · 안전관리비 정산 관리 미적용(선택)'), ' — 안전관리비 누락 경고를 띄우지 않습니다. 필요하면 안전관리비 탭에서 [정산 관리 켜기]로 켤 수 있습니다.')];
+
+  /* 3 끝난 것 — 확정 완료 */
+  const doneRows = [];
+  for (const log of confirmed.slice(0, 12)) {
+    const t = logTotals(log.id);
+    doneRows.push(el('details', { class: 'rowline', 'data-done': 'log:' + log.id },
+      el('summary', null, el('span', { class: 'chip ok' }, '확정'), el('span', { class: 'rl-date' }, dlabel(log.log_date)), el('span', { class: 'rl-main' }, siteLabel),
+        el('span', { class: 'rl-num' }, t.headcount + '명 · ' + fg(t.gongsu) + '공수 · 노무비 ', el('b', null, num(t.labor) + '원'), ' · 장비 ', el('b', null, num(t.equip) + '원')), el('span', { class: 'rl-chev' })),
+      el('div', { class: 'rl-body' }, el('div', { class: 'ksub' }, log.is_off ? '휴무일' : (log.work ? String(log.work).replace(/\n/g, ' / ') : '작업 내용 없음')))));
+  }
+  for (const log of returned) {
+    const t = logTotals(log.id);
+    doneRows.push(el('details', { class: 'rowline', 'data-done': 'ret:' + log.id },
+      el('summary', null, el('span', { class: 'chip bad' }, '수정 요청'), el('span', { class: 'rl-date' }, dlabel(log.log_date)), el('span', { class: 'rl-main' }, siteLabel),
+        el('span', { class: 'rl-num' }, t.headcount + '명 · ' + fg(t.gongsu) + '공수 · 노무비 ', el('b', null, num(t.labor) + '원')), el('span', { class: 'rl-chev' })),
+      el('div', { class: 'rl-body' }, el('div', { class: 'note bad' }, '본사 수정 요청 — ' + (log.return_memo || '')))));
+  }
+  for (const d of docsAll.filter(x => x.status === 'approved' || x.status === 'rejected').slice(0, 8)) {
+    const rej = d.status === 'rejected';
+    doneRows.push(el('details', { class: 'rowline', 'data-done': 'doc:' + d.id },
+      el('summary', null, el('span', { class: 'chip ' + (rej ? 'bad' : 'ok') }, rej ? '수정 요청' : '정산 승인'), el('span', { class: 'rl-date' }, dlabel(d.doc_date || '')), el('span', { class: 'rl-main' }, (d.title || d.doc_type) + ' · ' + (d.supplier || '')),
+        el('span', { class: 'rl-num' }, siteLabel + ' · ', el('b', null, num(d.total_amount) + '원')), el('span', { class: 'rl-chev' })),
+      el('div', { class: 'rl-body' }, el('div', { class: 'ksub' }, '공급가액 ' + num(d.total_amount) + '원 · VAT ' + num(d.vat || 0) + '원' + (d.reject_memo ? ' · 반려 사유: ' + d.reject_memo : '')))));
+  }
+  const doneHTML = doneRows.length ? doneRows : [el('div', { class: 'ksub' }, siteLabel + ' 아직 확정된 기록이 없습니다.')];
+
+  wrap.append(head, bar, stats, chips,
+    el('div', { class: 'secheadbar', id: 'conf-pending' },
+      secHead(1, '확인 대기 ' + pendingN + '건 · ' + siteLabel, '카드마다 숫자만 보고 [승인·확정] / [수정 요청·반려]', el('span', { class: 'ksub' }, '일보 · 경비 · 거래명세서 · 외주 기성 상신 · ' + siteLabel))),
+    el('div', { class: 'pendlist', id: 'pend-list', style: 'margin-top:10px' }, pendHTML),
+    el('div', { class: 'secheadbar', id: 'conf-alerts', style: 'margin-top:6px' },
+      secHead(2, '안전관리비 증빙 누락 ' + alerts.length + '건 · ' + siteLabel, sfManaged ? '1) 구매목록 및 영수증에서 누락 증빙만 골라 바로 보완합니다' : '민간 현장 · 안전관리비 정산 관리 미적용(선택) — 누락 경고 없음',
+        el('button', { type: 'button', class: 'btn sm', onclick: () => setTab('safety') }, '안전관리비 탭에서 보기'))),
+    el('div', { id: 'conf-alerts-body', style: 'margin-top:10px;display:flex;flex-direction:column;gap:8px' }, alertBody),
+    el('div', { class: 'secheadbar', id: 'conf-done', style: 'margin-top:6px' },
+      secHead(3, '끝난 것 — 확정 완료 ' + (confirmed.length + docsAll.filter(x => x.status === 'approved' || x.status === 'rejected').length + returned.length) + '건 · ' + siteLabel, '한 줄 요약 · 눌러서 펼치기 (이미 처리된 항목에는 버튼 없음)', el('span', { class: 'ksub' }, siteLabel + ' · 최근순'))),
+    el('div', { id: 'done-list', style: 'margin-top:10px' }, doneHTML));
+
   return wrap;
+}
+
+/* ===================== 외주 기성 상신 카드 ===================== */
+function claimCard(c, x) {
+  const ro = isExec();
+  const conf = x.review_amount != null ? N(x.review_amount) : N(x.req_amount);
+  return el('section', { class: 'pend hot', 'data-claim-id': c.id + '-' + x.no },
+    el('div', { class: 'pend-top' }, el('span', { class: 'pend-title' }, '외주 기성 ' + x.no + '회차 · ' + c.v.name), el('span', { class: 'chip warn' }, '② 현장 검토 완료 · 본사 상신'),
+      el('span', { class: 'ksub' }, c.k.trade + ' · ' + dlabel(x.reviewed_on || x.claimed_on || '') + (x.review_name ? ' · ' + x.review_name : ''))),
+    el('div', { class: 'pend-nums' }, el('span', null, '업체 청구 ', el('b', null, num(x.req_amount) + '원')), el('span', null, '소장 검토 ', el('b', null, num(conf) + '원')),
+      el('span', null, '계약금액 ', el('b', null, num(c.amt) + '원')), el('span', null, '기지급 ', el('b', null, num(c.paid) + '원'))),
+    (x.review_memo ? el('div', { class: 'ksub' }, '검토 메모: ' + x.review_memo) : null),
+    ro ? el('div', { class: 'ksub' }, '대표 · 보기 전용 — 승인·반려는 본사 [기성·외주·추가공사]에서 합니다.') : el('div', { class: 'pend-actions' },
+      el('button', { type: 'button', class: 'btn sm', onclick: async ev => {
+        if (!window.confirm(x.no + '회 기성 청구를 반려할까요? 현장소장이 다시 검토·상신할 수 있습니다.')) return;
+        ev.target.disabled = true;
+        const r = await updateRow('sub_claims', x.id, { status: '반려', conf_amount: 0, confirmed_on: null });
+        if (!r.ok) { ev.target.disabled = false; flash(r.message, 'bad'); return; }
+        flash(x.no + '회 청구를 반려했습니다.'); await reloadNow();
+      } }, '반려'),
+      el('button', { type: 'button', class: 'btn pri sm', onclick: async ev => {
+        if (!window.confirm(x.no + '회 기성 ' + won(conf) + '을 확정할까요?')) return;
+        ev.target.disabled = true;
+        const r = await updateRow('sub_claims', x.id, { status: '확정', conf_amount: conf, confirmed_on: today() });
+        if (!r.ok) { ev.target.disabled = false; flash(r.message, 'bad'); return; }
+        flash(x.no + '회 기성 ' + won(conf) + '을 확정했습니다.'); await reloadNow();
+      } }, '승인 (확정)')));
 }
 
 /* ===================== 일보 카드 (2단 승인: 확정 / 수정 요청) ===================== */
@@ -159,8 +204,8 @@ function logCard(log, reviewable) {
         el('span', { class: 'pill ' + log.status }, LOG_STATUS[log.status] || log.status),
         el('span', { class: 'sub' }, ' · 입력 ' + (submitter ? submitter.name : '현장'))),
       el('b', null, t.headcount + '명 · ' + fg(t.gongsu) + '공수 · 노무비 ' + won(t.labor) + (t.equip ? ' · 장비 ' + won(t.equip) : ''))),
-    el('div', { class: 'sub', style: 'margin-top:6px' }, log.is_off ? '휴무일' : (ws.length ? ws.map(w => w.name + (Number(w.work_qty) !== 1 ? '(' + fg(w.work_qty) + ')' : '')).join(', ') : '출역 인원 없음')));
-  if (log.work || log.note) {
+    el('div', { class: 'sub', style: 'margin-top:6px' }, log.is_off ? '휴무일' : (ws.length ? ws.map(w => w.name + (N(w.work_qty) !== 1 ? '(' + fg(w.work_qty) + ')' : '')).join(', ') : '출역 인원 없음')));
+  if (log.work || log.note || log.weather) {
     card.append(el('div', { style: 'margin-top:6px;font-size:14.5px' },
       log.work ? el('span', { class: 'prewrap', 'data-work-pre': log.id }, '작업: ' + log.work) : null,
       (log.weather || log.note) ? el('span', { class: 'prewrap' }, (log.work ? ' ' : '') + (log.weather ? '(' + log.weather + ')' : '') + (log.note ? (log.work || log.weather ? ' · ' : '') + '특이사항: ' + log.note : '')) : null));
@@ -173,7 +218,7 @@ function logCard(log, reviewable) {
         td(el('span', null, w.name, ' ', w.is_wage_override ? el('span', { class: 'chip warn' }, '단가 변경') : null,
           w.is_wage_override && w.wage_reason ? el('div', { class: 'ksub' }, '사유: ' + w.wage_reason) : null)),
         td(w.job || '—'), td(w.base_job || '—'), td(w.org || '—'), td(w.pay_type),
-        td(fg(w.work_qty), 'n'), td(num(w.wage), 'n'), td(num((Number(w.work_qty) || 0) * (Number(w.wage) || 0)), 'n'))),
+        td(fg(w.work_qty), 'n'), td(num(w.wage), 'n'), td(num(N(w.work_qty) * N(w.wage)), 'n'))),
       null, [5, 6, 7])));
     if (ws.some(w => w.min_wage_ok === false)) card.append(el('div', { class: 'note bad', style: 'margin-top:6px' }, '최저임금 미달 라인이 있습니다 — 저장 전에 확인하세요.'));
   }
@@ -181,14 +226,13 @@ function logCard(log, reviewable) {
     card.append(el('div', { style: 'margin-top:8px' }, table(
       ['장비', '업체', '기본단가', '오늘 금액', '구분'],
       es.map(e => el('tr', null, td(e.name), td(e.vendor || '—'), td(e.monthly ? '월대' : num(e.base_amount), 'n'),
-        td(e.monthly ? '월대' : won(e.amount), 'n'), td(e.is_exception ? el('span', { class: 'chip warn' }, '예외 ' + (Number(e.amount) - Number(e.base_amount) > 0 ? '+' : '−') + num(Math.abs(Number(e.amount) - Number(e.base_amount)))) : el('span', { class: 'chip ok' }, '기본 단가')))))));
+        td(e.monthly ? '월대' : won(e.amount), 'n'), td(e.is_exception ? el('span', { class: 'chip warn' }, '예외 ' + (N(e.amount) - N(e.base_amount) > 0 ? '+' : '−') + num(Math.abs(N(e.amount) - N(e.base_amount)))) : el('span', { class: 'chip ok' }, '기본 단가')))))));
   }
 
-  // 현장 경비 영수증 (식대·소모품)
   if (rs.length) {
     const box = el('div', { style: 'margin-top:12px' });
     box.append(el('div', { class: 'sub', style: 'font-weight:800' },
-      '현장 경비 ' + rs.length + '건 · ' + won(rs.reduce((s, r) => s + (Number(r.amount) || 0), 0))
+      '현장 경비 ' + rs.length + '건 · ' + won(rs.reduce((s, r) => s + N(r.amount), 0))
       + (rs.filter(r => r.status === 'pending').length ? ' · 확인 대기 ' + rs.filter(r => r.status === 'pending').length + '건' : '')));
     rs.forEach(r => {
       const st = r.status === 'ok' ? 'ok' : r.status === 'rej' ? 'bad' : 'warn';
