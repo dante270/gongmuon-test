@@ -153,11 +153,12 @@ function sitebarNode(sites, site, date, managerMode) {
   const pp = sitePeriod(site);
   const mgrNames = managersOfSite(site.id).map(x => x.member && x.member.name).filter(Boolean);
   const jobBits = [];
-  if (managerMode && mgrNames.length) jobBits.push(el('span', null, el('b', null, mgrNames.join(', ') + ' 소장')));
+  // v=20261231-6 — 이름이 이미 '소장'으로 끝나면('현장소장') 접미사를 덧붙이지 않는다('현장소장 소장' → '현장소장'). '김현우'는 그대로 '김현우 소장'.
+  if (managerMode && mgrNames.length) jobBits.push(el('span', null, el('b', null, mgrNames.map(n => /소장\s*$/.test(n) ? n : n + ' 소장').join(', '))));
   if (Number(site.amount) > 0) jobBits.push(el('span', null, '도급 ' + eokTxt(site.amount)));
   const pick = managerMode
-    ? el('span', { class: 'sitchip sel', id: 'dl-site-chip' },
-        el('select', { id: 'dl-site', 'aria-label': '현장 선택', onchange: e => { S.daily.site = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.editing = false; S.daily.date = today(); render(); } },
+    ? el('span', { class: 'sitchip sel', id: 'dl-site-chip', title: site.name || '' },
+        el('select', { id: 'dl-site', 'aria-label': '현장 선택', title: site.name || '', onchange: e => { S.daily.site = e.target.value; S.daily.draft = null; S.daily.draftFor = ''; S.daily.dirty = false; S.daily.editing = false; S.daily.date = today(); render(); } },
           sites.map(s => el('option', { value: s.id, selected: s.id === S.daily.site }, s.name + (s.status !== '진행' ? ' (' + s.status + ')' : '')))))
     : el('span', { style: 'display:inline-flex;flex-wrap:wrap;gap:6px' },
         sites.map(s => el('button', { type: 'button', class: 'sitchip', id: 'dl-schip-' + s.id, 'aria-pressed': String(s.id === S.daily.site),
