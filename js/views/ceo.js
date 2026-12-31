@@ -1,13 +1,13 @@
 // 대표 '경영 현황' — 시제품(app.html v4.18) viewExecHome 구조 그대로 이식 (v=20261231-4)
 //   · 상단 짙은 남색 요약 배너 없음 → 제목·설명 아래 바로 KPI 5칸(원 단위 전체 숫자)
 //   · '1 전 현장 요약' 2열 카드형(공기 경과 / 공정률 막대) · 미지급금 처리 현황 · 최종 승인 필요 · 예산 초과 경보
-import { S } from '../state.js?v=20261231-7';
-import { el, dlabel, dshort, num, today, col, vatOf } from '../util.js?v=20261231-7';
-import { allSites, siteById, siteName, sitePeriod, siteKind, siteDone, siteDoneDate, safetyManaged } from '../derive.js?v=20261231-7';
-import { siteCost } from '../cost.js?v=20261231-7';
-import { liveContracts } from './subcon.js?v=20261231-7';
-import { render } from '../shell.js?v=20261231-7';
-import { secHead, jumpChips, periodBadge, periodBar } from './exec_common.js?v=20261231-7';
+import { S } from '../state.js?v=20261231-8';
+import { el, dlabel, dshort, num, today, col, vatOf } from '../util.js?v=20261231-8';
+import { allSites, siteById, siteName, sitePeriod, siteKind, siteDone, siteDoneDate, safetyManaged } from '../derive.js?v=20261231-8';
+import { siteCost } from '../cost.js?v=20261231-8';
+import { liveContracts } from './subcon.js?v=20261231-8';
+import { render } from '../shell.js?v=20261231-8';
+import { secHead, jumpChips, periodBadge, periodBar } from './exec_common.js?v=20261231-8';
 
 const N = v => Number(v) || 0;
 const f1 = n => (Math.round((n || 0) * 10) / 10).toFixed(1);

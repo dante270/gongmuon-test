@@ -87,7 +87,7 @@ export function setModalCloseHandler(fn) { modalCloseHandler = fn; }
 
 export function openModal(title, body, actions) {
   const m = $('modal');
-  // v=20261231-7 — 상단 헤더 [닫기] 제거 · 닫기 버튼은 푸터에만 둔다.
+  // v=20261231-8 — 상단 헤더 [닫기] 제거 · 닫기 버튼은 푸터에만 둔다.
   //   이미 푸터 actions 에 [취소]/[닫기] 버튼이 있으면 중복으로 넣지 않는다.
   const list = Array.isArray(actions) ? actions.filter(Boolean) : [];
   const hasClose = list.some(n => n && n.nodeType === 1 && /^(취소|닫기)$/.test(String(n.textContent || '').trim()));

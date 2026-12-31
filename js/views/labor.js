@@ -1,11 +1,11 @@
 // 서류 > 2 노무비·장비 집계 (v=20261231-4) — 시제품(app.html v4.18) laborSummaryHTML 구조 그대로
 //   확정된 작업일보(출역) 기준 월별 노무비·장비 집계 · 확인 대기·수정 요청 건은 제외 · 아래에 테스트본 근로계약 작성·서명 관리(reg-labor) 유지
-import { S } from '../state.js?v=20261231-7';
-import { el, col, stat, td, today, won, num, fg, mlabel, sortBy } from '../util.js?v=20261231-7';
-import { mySites, siteName, logWorkersOf, logEquipmentOf, workerFee } from '../derive.js?v=20261231-7';
-import { render } from '../shell.js?v=20261231-7';
-import { laborContractsEntry, contractsSection } from './contracts.js?v=20261231-7';
-import { secHead } from './exec_common.js?v=20261231-7';
+import { S } from '../state.js?v=20261231-8';
+import { el, col, stat, td, today, won, num, fg, mlabel, sortBy } from '../util.js?v=20261231-8';
+import { mySites, siteName, logWorkersOf, logEquipmentOf, workerFee } from '../derive.js?v=20261231-8';
+import { render } from '../shell.js?v=20261231-8';
+import { laborContractsEntry, contractsSection } from './contracts.js?v=20261231-8';
+import { secHead } from './exec_common.js?v=20261231-8';
 
 export function viewLabor() {
   const wrap = col();

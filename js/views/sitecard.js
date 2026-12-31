@@ -1,9 +1,9 @@
 // 현장 카드 (대표 요약 · 현장소장 '내 현장 현황' 공용)
 //   타임라인 차트(착공·오늘·준공) + 공정률(계획 S커브 / 실적) + 오늘 출역·이번 달 투입·대표 챙길 일
 //   2026-12-21 공개 시제품(dante270/gongmuon) aa0d804·6806f3c 이식. 소장 카드의 투입은 노무비·장비비·경비만(자재비·외주비는 본사 화면).
-import { el, today, dayDiff, dshort, ymd, fg } from '../util.js?v=20261231-7';
-import { man, planPct, wbsOf, siteWho, siteWhoPh, logTotals, sitePeriod, siteDone, siteKind, safetyManaged } from '../derive.js?v=20261231-7';
-import { goInput } from '../shell.js?v=20261231-7';
+import { el, today, dayDiff, dshort, ymd, fg } from '../util.js?v=20261231-8';
+import { man, planPct, wbsOf, siteWho, siteWhoPh, logTotals, sitePeriod, siteDone, siteKind, safetyManaged } from '../derive.js?v=20261231-8';
+import { goInput } from '../shell.js?v=20261231-8';
 
 // 공사 기간 타임라인: 착공 ● ── 현재 ── ● 준공 (연도 눈금·D-day) — 준공 완료 현장은 지연 경고 없이 마감 표시
 export function tlBlock(s) {

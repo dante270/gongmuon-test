@@ -495,8 +495,9 @@ button.wmain:hover{border-color:var(--hover);background:#F9FAFB}
 .photo-drop b{font-size:15px}
 .photo-drop span{font-size:12.5px;color:var(--sub)}
 .workline{min-height:48px;font-size:16px}
-.submitbar{position:sticky;bottom:0;z-index:15;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 -6px 24px -10px rgba(11,18,32,.18)}
-.sumbox{flex:1 1 260px;display:flex;flex-direction:column;gap:1px;font-size:12.5px;color:var(--sub)}
+/* v=20261231-8 — 현장소장 현장일보 제출 바: 시제품(v4.19)과 동일한 일반 배치(position:static) · .sumbox flex:0 0 auto(높이 260px 부풀림 제거) */
+.submitbar{position:static;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 -6px 24px -10px rgba(11,18,32,.18)}
+.sumbox{flex:0 0 auto;display:flex;flex-direction:column;gap:1px;font-size:12.5px;color:var(--sub)}
 .sumbox b{font-size:15px;color:var(--ink)}
 .btn.big{min-height:52px;font-size:16px;padding:0 22px}
 .mbase{background:#F6F7F9;border-radius:12px;padding:9px 12px;font-weight:800;font-size:14px;display:flex;flex-direction:column}
@@ -526,7 +527,6 @@ button.wmain:hover{border-color:var(--hover);background:#F9FAFB}
   .eqrow{gap:6px}
   .eqamt input{width:110px}
   .psheet{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .submitbar{position:sticky;bottom:calc(66px + env(safe-area-inset-bottom));padding:8px 10px}
   .btn.big{width:100%}
 }
 .doc table.pay th{width:auto;white-space:nowrap}
@@ -615,7 +615,6 @@ nav.tabs .tabitem.has-dd.open .tabbtn::after{transform:translateY(1px) rotate(-1
   main{padding-bottom:28px}
   body>footer,#app-root>footer{padding-bottom:0}
   .sticky{bottom:0}
-  .submitbar{bottom:8px}
   .subnav button{font-size:12.5px;padding:0 10px}
   .dbcols{grid-template-columns:1fr}
   .polrow .mlbl{min-width:0}

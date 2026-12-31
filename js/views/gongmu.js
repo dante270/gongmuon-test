@@ -1,16 +1,16 @@
 // 안전관리비 탭 — 시제품(app.html v4.18) 4섹션 구조 이식 (v=20261231-4)
 //   1) 구매목록 및 영수증  2) 지급 및 사용현황  3) 누락보완  4) 정산마감 · 제출서류 인쇄
 //   · 민간·미적용 현장이면 시제품과 같은 미적용 안내(#sec-safety-off) + [정산 관리 켜기]
-import { S } from '../state.js?v=20261231-7';
-import { sb, errorText } from '../client.js?v=20261231-7';
-import { insertSafetyItem, setSafetyStatus, deleteSafetyItem, updateRow, addSafetyDocs } from '../data.js?v=20261231-7';
-import { el, col, stat, dlabel, today, won, num, vatOf, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-7';
-import { isHQ, isExec, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261231-7';
-import { SAFE_CATS, safeDocsFor } from '../config.js?v=20261231-7';
-import { signedFile } from './media.js?v=20261231-7';
-import { venIn } from './subcon.js?v=20261231-7';
-import { render, reloadNow } from '../shell.js?v=20261231-7';
-import { secHead, jumpChips } from './exec_common.js?v=20261231-7';
+import { S } from '../state.js?v=20261231-8';
+import { sb, errorText } from '../client.js?v=20261231-8';
+import { insertSafetyItem, setSafetyStatus, deleteSafetyItem, updateRow, addSafetyDocs } from '../data.js?v=20261231-8';
+import { el, col, stat, dlabel, today, won, num, vatOf, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-8';
+import { isHQ, isExec, mySites, siteById, siteName, safetyItemsOf, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261231-8';
+import { SAFE_CATS, safeDocsFor } from '../config.js?v=20261231-8';
+import { signedFile } from './media.js?v=20261231-8';
+import { venIn } from './subcon.js?v=20261231-8';
+import { render, reloadNow } from '../shell.js?v=20261231-8';
+import { secHead, jumpChips } from './exec_common.js?v=20261231-8';
 
 const f1 = n => (Math.round((n || 0) * 10) / 10).toFixed(1);
 const N = v => Number(v) || 0;

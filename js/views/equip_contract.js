@@ -3,15 +3,15 @@
 //   · 계약서보기 팝업(건설기계 임대차 표준계약서 전문 — 제1조~제14조·표준약관 제10059호 원문 = leaseDocHTML) + 쌍방 터치 서명·날인 패드 + 배포(카톡·문자·공유·PNG)
 //   · [+ 장비등록/계약] = 신규 장비 등록 + 이 현장 계약서 원스톱 · 행 [작성] = 같은 폼으로 수정 · [계약서보기] = 전문 팝업
 //   · DB 연결: equipment / equipment_private / equipment_rentals(lease_terms·서명·배포) — 새 컬럼 없으면 이 기기 임시 보관
-import { S } from '../state.js?v=20261231-7';
-import { el, dshort, today, won, num, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-7';
-import { isHQ, isExec, allSites, mySites, siteById, siteName, who } from '../derive.js?v=20261231-7';
-import { live } from '../cost.js?v=20261231-7';
-import { insertRow, createEquipment, updateRow, getSignedUrl, uploadSigPng, updateRentalLease } from '../data.js?v=20261231-7';
-import { BUCKET } from '../config.js?v=20261231-7';
-import { sb } from '../client.js?v=20261231-7';
-import { makePad, sigViewBox, distSection, fmtNow } from './sign_dist.js?v=20261231-7';
-import { render, reloadNow } from '../shell.js?v=20261231-7';
+import { S } from '../state.js?v=20261231-8';
+import { el, dshort, today, won, num, unc, moneyInput, flash, openModal, closeModal } from '../util.js?v=20261231-8';
+import { isHQ, isExec, allSites, mySites, siteById, siteName, who } from '../derive.js?v=20261231-8';
+import { live } from '../cost.js?v=20261231-8';
+import { insertRow, createEquipment, updateRow, getSignedUrl, uploadSigPng, updateRentalLease } from '../data.js?v=20261231-8';
+import { BUCKET } from '../config.js?v=20261231-8';
+import { sb } from '../client.js?v=20261231-8';
+import { makePad, sigViewBox, distSection, fmtNow } from './sign_dist.js?v=20261231-8';
+import { render, reloadNow } from '../shell.js?v=20261231-8';
 
 const eqSites = () => (isHQ() || isExec() ? allSites() : mySites());
 const fH = n => String(Math.round((n || 0) * 10) / 10);

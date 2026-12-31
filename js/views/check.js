@@ -1,15 +1,15 @@
 // 확인·마감 탭 — 본사(v=20261231-4 시제품 viewConfirm 구조 이식): sitebar + KPI 4칸 + ① 확인 대기 ② 안전관리비 증빙 누락 ③ 끝난 것(확정)
 //   · 대표 요약(손실 방어 3) 박스 · 이달 근로계약서 노란 배너 제거 (시제품 v4.18 일치)
 //   · 소장: 내 작성 현황 + 본사 수정 요청
-import { S } from '../state.js?v=20261231-7';
-import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus, updateRow } from '../data.js?v=20261231-7';
-import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261231-7';
-import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261231-7';
-import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261231-7';
-import { signedFile } from './media.js?v=20261231-7';
-import { liveContracts } from './subcon.js?v=20261231-7';
-import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261231-7';
-import { secHead, siteBarHTML, jumpChips } from './exec_common.js?v=20261231-7';
+import { S } from '../state.js?v=20261231-8';
+import { setDailyLogStatus, setReceiptDocStatus, setReceiptStatus, updateRow } from '../data.js?v=20261231-8';
+import { el, col, stat, table, td, chips, dlabel, dshort, today, won, num, fg, flash, fmtTime } from '../util.js?v=20261231-8';
+import { isHQ, isExec, mySites, siteName, siteById, memberByUserId, logWorkersOf, logEquipmentOf, receiptsOfLog, logTotals, safeMissing, safeUsedAmount, safetyManaged } from '../derive.js?v=20261231-8';
+import { LOG_STATUS, RECEIPT_STATUS } from '../config.js?v=20261231-8';
+import { signedFile } from './media.js?v=20261231-8';
+import { liveContracts } from './subcon.js?v=20261231-8';
+import { render, goInput, reloadNow, setTab } from '../shell.js?v=20261231-8';
+import { secHead, siteBarHTML, jumpChips } from './exec_common.js?v=20261231-8';
 
 const N = v => Number(v) || 0;
 

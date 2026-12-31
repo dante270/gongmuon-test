@@ -5,13 +5,13 @@
 //       ① 소장 경비 확인 · 정산 (expense_receipts 확인 대기 카드: [정산 승인] / [금액 조정 · 사유 메모] / [수정 요청] / 영수증 보기)
 //       ② 영수증·거래명세서 자동입력 (receipt_docs: 사진 → 품목·단가 확인 → [문서 저장] → [실행예산에 반영] → 본사 승인)
 //       ③ 최근 경비·영수증 (기간·공무 분류·결제수단·검색 필터 · 공무 5분류 소계 · 세무 제출용 CSV · 증빙 철 인쇄)
-import { S } from '../state.js?v=20261231-7';
-import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl, setReceiptStatus, setReceiptDocStatus } from '../data.js?v=20261231-7';
-import { el, col, stat, table, td, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, downloadCsv, openModal, closeModal } from '../util.js?v=20261231-7';
-import { isHQ, isExec, mySites, siteById, siteName } from '../derive.js?v=20261231-7';
-import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS } from '../config.js?v=20261231-7';
-import { render, reloadNow } from '../shell.js?v=20261231-7';
-import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-7';
+import { S } from '../state.js?v=20261231-8';
+import { uploadDocPhoto, insertReceiptDoc, deleteReceiptDoc, reflectReceiptDoc, uploadReceiptAndInsert, getSignedUrl, setReceiptStatus, setReceiptDocStatus } from '../data.js?v=20261231-8';
+import { el, col, stat, table, td, dlabel, dshort, today, won, num, vatOf, unc, moneyInput, flash, downloadCsv, openModal, closeModal } from '../util.js?v=20261231-8';
+import { isHQ, isExec, mySites, siteById, siteName } from '../derive.js?v=20261231-8';
+import { RECEIPT_DOC_TYPES, RECEIPT_TARGETS, RECEIPT_STATUS } from '../config.js?v=20261231-8';
+import { render, reloadNow } from '../shell.js?v=20261231-8';
+import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-8';
 
 const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 const fg1 = n => (Math.round(n * 10) / 10).toFixed(1);

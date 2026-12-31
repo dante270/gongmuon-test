@@ -4,18 +4,18 @@
 //   ② 외주(협력업체) 도급계약 · 기성 · 지급 (3단계 카드 + 처리 이력 + 업체별 표 + [지급 처리] · [변경계약])
 //   ③ 추가공사 · 설계변경 ([+ 추가공사 · 설계변경 등록])
 //   현장소장(대표의 현장소장 보기 모드 포함)은 viewBillMgr 의 4섹션 화면.
-import { S } from '../state.js?v=20261231-7';
-import { saveSiteProgress } from '../data.js?v=20261231-7';
-import { el, col, num, fg, unc, moneyInput, flash, openModal, closeModal, today } from '../util.js?v=20261231-7';
-import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261231-7';
-import { insertRow } from '../data.js?v=20261231-7';
-import { budgetCalc } from './ceo.js?v=20261231-7';
-import { liveContracts, openSub, openSubPay } from './subcon.js?v=20261231-7';
-import { openNewSubModal } from './subcon.js?v=20261231-7';
-import { render, reloadNow } from '../shell.js?v=20261231-7';
-import { viewBillMgr } from './bill_mgr.js?v=20261231-7';
-import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-7';
-import { finKpis, finRows, subkFlow, subkTable, chgSection, f1, openBudgetModal } from './fin_common.js?v=20261231-7';
+import { S } from '../state.js?v=20261231-8';
+import { saveSiteProgress } from '../data.js?v=20261231-8';
+import { el, col, num, fg, unc, moneyInput, flash, openModal, closeModal, today } from '../util.js?v=20261231-8';
+import { isHQ, isExec, execMode, mySites, siteById, siteName } from '../derive.js?v=20261231-8';
+import { insertRow } from '../data.js?v=20261231-8';
+import { budgetCalc } from './ceo.js?v=20261231-8';
+import { liveContracts, openSub, openSubPay } from './subcon.js?v=20261231-8';
+import { openNewSubModal } from './subcon.js?v=20261231-8';
+import { render, reloadNow } from '../shell.js?v=20261231-8';
+import { viewBillMgr } from './bill_mgr.js?v=20261231-8';
+import { secHead, jumpChips, siteBarHTML } from './exec_common.js?v=20261231-8';
+import { finKpis, finRows, subkFlow, subkTable, chgSection, f1, openBudgetModal } from './fin_common.js?v=20261231-8';
 
 const N = v => Number(v) || 0;
 
